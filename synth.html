@@ -65,6 +65,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .seg button { background: none; border: 0; border-left: 1px solid var(--line); padding: 5px 9px; min-height: 32px; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .seg button:first-child { border-left: 0; }
+.seg button:disabled { opacity: .4; cursor: default; }
 .seg button[aria-pressed="true"] { background: var(--mint); color: var(--bg); font-weight: 700; }
 select { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 5px 6px; min-height: 32px; font-size: 12px; }
 .step { background: none; border: 1px solid var(--line); border-radius: 4px; width: 32px; min-height: 32px; cursor: pointer; font-size: 15px; }
@@ -167,6 +168,15 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 </header>
 
 <div class="controls">
+  <div class="ctl"><span class="lbl" id="lSamp">INSTRUMENT</span>
+    <div class="seg" id="samp" role="group" aria-labelledby="lSamp">
+      <button type="button" id="samp-synth" data-v="" aria-pressed="true">SYNTH</button>
+      <button type="button" id="samp-harm" data-v="harmonica" aria-pressed="false" disabled>HARMONICA</button>
+      <button type="button" id="samp-sax" data-v="saxophone" aria-pressed="false" disabled>SAX</button>
+    </div>
+    <span class="lbl" id="sampState" aria-live="polite"></span>
+    <button type="button" class="chip" id="sampRetry" hidden>다시 불러오기</button>
+  </div>
   <div class="ctl"><span class="lbl" id="lWave">WAVE</span>
     <div class="seg" id="wave" role="group" aria-labelledby="lWave">
       <button type="button" id="wave-sine" data-v="sine" aria-pressed="false">SINE</button>
@@ -176,13 +186,6 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       <button type="button" id="wave-harm" data-v="harmonica" aria-pressed="false">HARMONICA</button>
       <button type="button" id="wave-sax" data-v="sax" aria-pressed="false">SAX</button>
     </div>
-  </div>
-  <div class="ctl"><span class="lbl" id="lSamp">SAMPLE</span>
-    <div class="seg" id="samp" role="group" aria-labelledby="lSamp">
-      <button type="button" id="samp-harm" data-v="harmonica" aria-pressed="false">HARMONICA</button>
-      <button type="button" id="samp-sax" data-v="saxophone" aria-pressed="false">SAX</button>
-    </div>
-    <span class="lbl" id="sampState" aria-live="polite"></span>
   </div>
   <div class="ctl"><label class="lbl" for="root">KEY</label><select id="root"></select>
     <label class="lbl" for="scale">SCALE</label>
@@ -291,10 +294,10 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   var PLAIN = { osc2: 0, det2: 0, pk: [[1000, 1, 0], [2000, 1, 0]], noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 1 };
   // 녹음 샘플 음색. m: 녹음의 실제 음높이(MIDI), ls/le: 끊김 없이 반복되는 구간(초). 사이 음은 재생 속도로 만든다.
   var SAMPLES = {
-    harmonica: { dir: 'samples/harmonica/', label: 'HARMONICA', fallback: 'harmonica', state: '', done: 0,
+    harmonica: { dir: 'samples/harmonica/', label: 'HARMONICA', btn: 'samp-harm', state: '', done: 0,
                  tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 2, level: 3 },
                  notes: [{f: "C4", m: 60.036, ls: 0.34998, le: 1.64862}, {f: "E4", m: 64.0, ls: 0.34998, le: 1.64506}, {f: "C5", m: 72.017, ls: 0.34998, le: 1.65304}, {f: "E5", m: 75.993, ls: 0.34998, le: 1.65186}, {f: "G5", m: 79.006, ls: 0.34998, le: 1.64921}, {f: "C6", m: 84.001, ls: 0.34998, le: 1.64934}, {f: "E6", m: 87.992, ls: 0.34998, le: 1.65002}, {f: "G6", m: 91.039, ls: 0.34998, le: 1.6498}, {f: "C7", m: 96.016, ls: 0.34998, le: 1.64912}] },
-    saxophone: { dir: 'samples/saxophone/', label: 'SAX', fallback: 'sax', state: '', done: 0,
+    saxophone: { dir: 'samples/saxophone/', label: 'SAX', btn: 'samp-sax', state: '', done: 0,
                  tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 2, level: 3 },
                  notes: [{f: "D3", m: 49.994, ls: 0.34998, le: 1.63721}, {f: "F3", m: 53.007, ls: 0.34998, le: 1.64995}, {f: "Gs3", m: 56.002, ls: 0.34998, le: 1.64068}, {f: "B3", m: 58.998, ls: 0.34998, le: 1.65397}, {f: "D4", m: 62.005, ls: 0.34998, le: 1.65426}, {f: "F4", m: 65.005, ls: 0.34998, le: 1.65252}, {f: "Gs4", m: 67.99, ls: 0.34998, le: 1.64537}, {f: "B4", m: 70.989, ls: 0.34998, le: 1.6502}, {f: "D5", m: 74.008, ls: 0.34998, le: 1.64728}, {f: "F5", m: 77.009, ls: 0.34998, le: 1.65154}, {f: "Gs5", m: 79.998, ls: 0.34998, le: 1.64787}] }
   };
@@ -353,23 +356,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       this.osc2Gain.gain.value = T.osc2;
       [this.pk1, this.pk2].forEach(function (p, i) { p.frequency.value = T.pk[i][0]; p.Q.value = T.pk[i][1]; p.gain.value = T.pk[i][2]; });
       this.nbp.frequency.value = T.nbp;
-      if (S.samp) this.loadSet(SAMPLES[S.samp]);
     },
-    /* ---- 샘플 재생 ---- */
-    loadSet: function (set) {
-      if (set.state || !this.ctx) return;
-      var self = this, c = this.ctx;
-      set.state = 'loading'; set.done = 0; paintSamp();
-      Promise.all(set.notes.map(function (n) {
-        return fetch(set.dir + n.f + '.flac').then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.arrayBuffer();
-        }).then(function (data) {
-          return new Promise(function (res, rej) { var p = c.decodeAudioData(data, res, rej); if (p && p.catch) p.catch(rej); });
-        }).then(function (buf) { n.buf = buf; set.done++; paintSamp(); });
-      })).then(function () { set.state = 'ready'; self.setTone(); paintSamp(); },
-               function () { set.state = 'error'; paintSamp(); });
-    },
+    /* ---- 샘플 재생 (파일은 페이지를 열 때 preloadSamples가 미리 받아 둔다) ---- */
     pick: function (set, midi, cur) {
       var best = null, bd = 1e9;
       set.notes.forEach(function (n) { var d = Math.abs(midi - n.m); if (d < bd) { bd = d; best = n; } });
@@ -782,20 +770,44 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     });
   }
   seg('modes', function (v) { stop('모드 전환'); S.mode = v; hover = null; build(); });
-  function clearSeg(id) { $(id).querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); }); }
+  // 악기 선택: SYNTH는 WAVE에서 고른 합성음, HARMONICA·SAX는 녹음 샘플. 샘플 악기는 파일을 다 받은 뒤에만 고를 수 있다.
   function paintSamp() {
-    var set = S.samp && SAMPLES[S.samp], el = $('sampState');
-    el.textContent = !set ? '' : set.state === 'loading' ? '불러오는 중 ' + set.done + '/' + set.notes.length
-      : set.state === 'error' ? '불러오지 못해 합성음으로 연주합니다' : set.state === 'ready' ? '' : '오디오를 켜면 불러옵니다';
+    var loading = [], failed = false;
+    Object.keys(SAMPLES).forEach(function (k) {
+      var set = SAMPLES[k], b = $(set.btn);
+      b.disabled = set.state !== 'ready';
+      b.textContent = set.label + (set.state === 'loading' ? ' ' + set.done + '/' + set.notes.length : '');
+      if (set.state === 'loading') loading.push(set.label);
+      if (set.state === 'error') failed = true;
+    });
+    $('sampState').textContent = failed ? '샘플을 불러오지 못했습니다' : loading.length ? '샘플 불러오는 중' : '';
+    $('sampRetry').hidden = !failed;
+    $('wave').querySelectorAll('button').forEach(function (x) { x.disabled = !!S.samp; });   // 샘플 악기에서는 WAVE가 쓰이지 않는다
   }
-  seg('wave', function (v) { stop('음색 전환'); S.wave = v; S.samp = null; clearSeg('samp'); Synth.setTone(); paintSamp(); build(); });
-  seg('samp', function (v) {
-    stop('음색 전환');
-    S.samp = v; S.wave = SAMPLES[v].fallback;            // 샘플이 오기 전이나 실패했을 때는 같은 악기의 합성음
-    clearSeg('wave');
-    if (SAMPLES[v].state === 'error') SAMPLES[v].state = '';   // 다시 고르면 재시도
-    Synth.setTone(); paintSamp(); build();
-  });
+  function preloadSamples() {
+    var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext, dec = null;
+    try { dec = OAC ? new OAC(1, 1, 44100) : null; } catch (e) {}
+    Object.keys(SAMPLES).forEach(function (k) {
+      var set = SAMPLES[k];
+      if (set.state === 'ready' || set.state === 'loading') return;
+      if (!dec || !window.fetch) { set.state = 'error'; return; }
+      set.state = 'loading'; set.done = 0;
+      Promise.all(set.notes.map(function (n) {
+        if (n.buf) { set.done++; return null; }
+        return fetch(set.dir + n.f + '.flac').then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.arrayBuffer();
+        }).then(function (data) {
+          return new Promise(function (res, rej) { var p = dec.decodeAudioData(data, res, rej); if (p && p.catch) p.catch(rej); });
+        }).then(function (buf) { n.buf = buf; set.done++; paintSamp(); });
+      })).then(function () { set.state = 'ready'; paintSamp(); },
+               function () { set.state = 'error'; paintSamp(); });
+    });
+    paintSamp();
+  }
+  $('sampRetry').addEventListener('click', preloadSamples);
+  seg('wave', function (v) { stop('음색 전환'); S.wave = v; Synth.setTone(); build(); });
+  seg('samp', function (v) { stop('음색 전환'); S.samp = v || null; Synth.setTone(); paintSamp(); build(); });
   seg('curve', function (v) { S.gamma = parseFloat(v); });
   var rootSel = $('root');
   NAMES.forEach(function (n, i) { var o = document.createElement('option'); o.value = i; o.textContent = n; rootSel.appendChild(o); });
@@ -854,7 +866,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 
   if (window.innerWidth <= 820) { $('diag').hidden = true; $('diagBtn').setAttribute('aria-pressed', 'false'); }
   rootSel.value = S.root;
-  build(); sizeCanvases(); paintAudio();
+  build(); sizeCanvases(); paintAudio(); preloadSamples();
   requestAnimationFrame(frame);
 })();
 </script>

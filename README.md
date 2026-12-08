@@ -4,8 +4,7 @@
 
 - `index.html`은 두 페이지로 가는 메인 화면, `synth.html` 하나가 신디사이저 앱 전체입니다 (HTML/CSS/JavaScript + Web Audio API, 외부 라이브러리 없음).
 - 대상: Wacom MovinkPad의 Android Chrome. 마우스·터치는 고정 음량으로 동작합니다.
-- 음색(WAVE): 기본 파형 4종과 합성 관악기 2종(HARMONICA, SAX). 배음·포먼트·숨소리로 합성합니다.
-- 음색(SAMPLE): 실제 녹음을 쓰는 HARMONICA, SAX. 파일과 출처·라이선스는 `samples/`와 `samples/CREDITS.md`에 있습니다.
+- 악기(INSTRUMENT): SYNTH는 WAVE에서 고른 합성음(기본 파형 4종과 합성 HARMONICA·SAX), HARMONICA·SAX는 실제 녹음 샘플입니다. 샘플 악기 버튼은 파일을 다 받은 뒤에 켜집니다. 파일과 출처·라이선스는 `samples/`와 `samples/CREDITS.md`에 있습니다.
 - 모드: STYLO(2옥타브+C 건반), RIBBON(연속 음높이). DRAW는 v0.2 예정.
 - 오른쪽 진단 패널에서 필압·기울기·이벤트 간격·오디오 지연을 확인할 수 있습니다.
 
