@@ -94,7 +94,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px; font-size: 13px; font-weight: 500;
 }
 .bk {
-  position: absolute; top: 0; height: 58%; width: 4.2%; background: var(--key-black); border-radius: 0 0 4px 4px;
+  position: absolute; top: 0; height: 58%; width: 3.9%; background: var(--key-black); border-radius: 0 0 4px 4px;
   color: var(--text); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; font-size: 10px;
 }
 .wk.out { background: #6f8580; color: #40524f; }
@@ -460,10 +460,11 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     return m;
   }
   function hz(m) { return 440 * Math.pow(2, (m - 69) / 12); }
-  var WH = [0, 2, 4, 5, 7, 9, 11], HAS_BLACK = [0, 2, 5, 7, 9];
+  var WHITE_KEYS = 15, WH = [0, 2, 4, 5, 7, 9, 11], HAS_BLACK = [0, 2, 5, 7, 9];
   function whiteMidi(i) { return base() + 12 * Math.floor(i / 7) + WH[i % 7]; }
   function mapStylo(x, y) {
-    var pos = Math.min(Math.max(x, 0), 0.9999) * 14, m;
+    // 건반: C~B 두 옥타브에 맨 위 C 하나를 더해 흰 건반 15개
+    var pos = Math.min(Math.max(x, 0), 0.9999) * WHITE_KEYS, m;
     var nb = Math.round(pos);
     if (y < 0.58 && nb >= 1 && nb <= 14 && Math.abs(pos - nb) < 0.3 && HAS_BLACK.indexOf(WH[(nb - 1) % 7]) >= 0) m = whiteMidi(nb - 1) + 1;
     else m = whiteMidi(Math.floor(pos));
@@ -607,7 +608,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   function build() {
     var b = base(), i, m, el;
     keyEls = {}; kb.textContent = ''; rb.textContent = '';
-    for (i = 0; i < 14; i++) {
+    for (i = 0; i < WHITE_KEYS; i++) {
       m = whiteMidi(i); el = document.createElement('div');
       el.className = 'wk' + (inScale(m) ? '' : ' out') + ((m - S.root) % 12 === 0 ? ' root' : '');
       el.textContent = NAMES[m % 12]; kb.appendChild(el); keyEls[m] = el;
@@ -616,7 +617,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       if (HAS_BLACK.indexOf(WH[i % 7]) < 0) continue;
       m = whiteMidi(i) + 1; el = document.createElement('div');
       el.className = 'bk' + (inScale(m) ? '' : ' out') + ((m - S.root) % 12 === 0 ? ' root' : '');
-      el.style.left = ((i + 1) / 14 * 100 - 2.1) + '%';
+      el.style.left = ((i + 1) / WHITE_KEYS * 100 - 1.95) + '%';
       el.textContent = NAMES[m % 12]; kb.appendChild(el); keyEls[m] = el;
     }
     for (i = 0; i <= 24; i++) {
