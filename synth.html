@@ -126,7 +126,6 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 .diag dd.good { color: var(--mint); } .diag dd.bad { color: var(--warn); }
 .diag canvas { width: 100%; height: 64px; background: var(--panel); border: 1px solid var(--line); display: block; }
 .diag .cap { font-size: 11px; color: var(--muted); margin: -4px 0 0; }
-.diag .credit { margin: 0; line-height: 1.6; }
 .diag .row { display: flex; gap: 8px; }
 .diag textarea { width: 100%; height: 90px; background: var(--panel); color: var(--text); border: 1px solid var(--line); font: 11px var(--font-mono); }
 
@@ -137,6 +136,10 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 .card p { margin: 0; color: var(--muted); line-height: 1.7; }
 .card .go { background: var(--mint); color: var(--bg); border: 0; border-radius: 4px; padding: 12px 18px; font-weight: 700; font-size: 15px; cursor: pointer; }
 .card .skip { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 8px 0; }
+.credits dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; line-height: 1.6; }
+.credits dt { font-weight: 700; white-space: nowrap; }
+.credits dd { margin: 0; color: var(--muted); }
+.credits a { color: var(--mint); }
 .card .row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 
 @media (max-width: 820px) {
@@ -158,6 +161,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   <div class="right">
     <button type="button" class="chip" id="audioBtn">AUDIO OFF</button>
     <button type="button" class="chip" id="diagBtn" aria-pressed="true">진단</button>
+    <button type="button" class="chip" id="creditBtn" aria-haspopup="dialog">CREDIT</button>
     <button type="button" class="chip" id="panic">PANIC ■ STOP</button>
   </div>
 </header>
@@ -234,9 +238,25 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       <button type="button" class="chip" id="dCopy">결과 복사</button>
     </div>
     <textarea id="dText" readonly hidden aria-label="진단 결과 텍스트"></textarea>
-    <h2>샘플 출처</h2>
-    <p class="cap credit">하모니카: Versilian Community Sample Library (VCSL), Versilian Studios, CC0 1.0.<br>색소폰: Karoryfer Samples 녹음, tonejs-instruments (Nicholaus P. Brosowsky) 수록, CC BY 3.0.<br>두 악기 모두 앞부분을 자르고 반복 구간을 이어 붙인 뒤 다시 인코딩했습니다.</p>
   </aside>
+</div>
+
+<div class="start" id="credit" role="dialog" aria-modal="true" aria-labelledby="creditTitle" hidden>
+  <div class="card credits">
+    <h2 id="creditTitle">샘플 출처</h2>
+    <p>SAMPLE 음색은 아래 녹음을 사용합니다. 두 악기 모두 음의 시작점에 맞춰 자르고, 반복 구간을 이어 붙이고, 음량을 맞춘 뒤 32kHz 모노 FLAC으로 다시 인코딩했습니다.</p>
+    <dl>
+      <dt>하모니카</dt>
+      <dd>Hohner Special 20 (C) 녹음, <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">Versilian Community Sample Library (VCSL)</a>, Versilian Studios.
+        라이선스 <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a>.</dd>
+      <dt>색소폰</dt>
+      <dd>녹음 <a href="https://www.karoryfer.com/karoryfer-samples" target="_blank" rel="noopener">Karoryfer Samples</a>,
+        <a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank" rel="noopener">tonejs-instruments</a> (Nicholaus P. Brosowsky) 수록본.
+        라이선스 <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. 원본을 위와 같이 수정했습니다.</dd>
+    </dl>
+    <p>WAVE 음색(SINE, TRI, SQUARE, SAW, HARMONICA, SAX)은 녹음 없이 브라우저에서 합성한 소리입니다.</p>
+    <div class="row"><button type="button" class="go" id="creditClose">닫기</button></div>
+  </div>
 </div>
 
 <div class="start" id="start">
@@ -823,6 +843,12 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     if (!startAudio()) { $('startNote').textContent = '이 브라우저는 Web Audio를 지원하지 않습니다. 최신 Chrome에서 열어 주세요.'; return; }
     $('start').hidden = true;
   });
+  var creditEl = $('credit');
+  function closeCredit() { creditEl.hidden = true; $('creditBtn').focus(); }
+  $('creditBtn').addEventListener('click', function () { if (act) stop('CREDIT 열림'); creditEl.hidden = false; $('creditClose').focus(); });
+  $('creditClose').addEventListener('click', closeCredit);
+  creditEl.addEventListener('click', function (e) { if (e.target === creditEl) closeCredit(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !creditEl.hidden) closeCredit(); });
   $('skipBtn').addEventListener('click', function () { $('start').hidden = true; });
 
   if (window.innerWidth <= 820) { $('diag').hidden = true; $('diagBtn').setAttribute('aria-pressed', 'false'); }
