@@ -126,6 +126,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 .diag dd.good { color: var(--mint); } .diag dd.bad { color: var(--warn); }
 .diag canvas { width: 100%; height: 64px; background: var(--panel); border: 1px solid var(--line); display: block; }
 .diag .cap { font-size: 11px; color: var(--muted); margin: -4px 0 0; }
+.diag .credit { margin: 0; line-height: 1.6; }
 .diag .row { display: flex; gap: 8px; }
 .diag textarea { width: 100%; height: 90px; background: var(--panel); color: var(--text); border: 1px solid var(--line); font: 11px var(--font-mono); }
 
@@ -171,6 +172,13 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       <button type="button" id="wave-harm" data-v="harmonica" aria-pressed="false">HARMONICA</button>
       <button type="button" id="wave-sax" data-v="sax" aria-pressed="false">SAX</button>
     </div>
+  </div>
+  <div class="ctl"><span class="lbl" id="lSamp">SAMPLE</span>
+    <div class="seg" id="samp" role="group" aria-labelledby="lSamp">
+      <button type="button" id="samp-harm" data-v="harmonica" aria-pressed="false">HARMONICA</button>
+      <button type="button" id="samp-sax" data-v="saxophone" aria-pressed="false">SAX</button>
+    </div>
+    <span class="lbl" id="sampState" aria-live="polite"></span>
   </div>
   <div class="ctl"><label class="lbl" for="root">KEY</label><select id="root"></select>
     <label class="lbl" for="scale">SCALE</label>
@@ -226,6 +234,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       <button type="button" class="chip" id="dCopy">결과 복사</button>
     </div>
     <textarea id="dText" readonly hidden aria-label="진단 결과 텍스트"></textarea>
+    <h2>샘플 출처</h2>
+    <p class="cap credit">하모니카: Versilian Community Sample Library (VCSL), Versilian Studios, CC0 1.0.<br>색소폰: Karoryfer Samples 녹음, tonejs-instruments (Nicholaus P. Brosowsky) 수록, CC BY 3.0.<br>두 악기 모두 앞부분을 자르고 반복 구간을 이어 붙인 뒤 다시 인코딩했습니다.</p>
   </aside>
 </div>
 
@@ -259,9 +269,19 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
                  osc2: 0, det2: 0, pk: [[540, 2.5, 9], [1500, 3, 7]], noise: 0.06, nbp: 1700, bend: 0, scoop: -45, bright: 1, level: 0.65 }
   };
   var PLAIN = { osc2: 0, det2: 0, pk: [[1000, 1, 0], [2000, 1, 0]], noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 1 };
-  function tone() { return TONES[S.wave] || PLAIN; }
+  // 녹음 샘플 음색. m: 녹음의 실제 음높이(MIDI), ls/le: 끊김 없이 반복되는 구간(초). 사이 음은 재생 속도로 만든다.
+  var SAMPLES = {
+    harmonica: { dir: 'samples/harmonica/', label: 'HARMONICA', fallback: 'harmonica', state: '', done: 0,
+                 tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 2, level: 3 },
+                 notes: [{f: "C4", m: 60.036, ls: 0.34998, le: 1.64862}, {f: "E4", m: 64.0, ls: 0.34998, le: 1.64506}, {f: "C5", m: 72.017, ls: 0.34998, le: 1.65304}, {f: "E5", m: 75.993, ls: 0.34998, le: 1.65186}, {f: "G5", m: 79.006, ls: 0.34998, le: 1.64921}, {f: "C6", m: 84.001, ls: 0.34998, le: 1.64934}, {f: "E6", m: 87.992, ls: 0.34998, le: 1.65002}, {f: "G6", m: 91.039, ls: 0.34998, le: 1.6498}, {f: "C7", m: 96.016, ls: 0.34998, le: 1.64912}] },
+    saxophone: { dir: 'samples/saxophone/', label: 'SAX', fallback: 'sax', state: '', done: 0,
+                 tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 2, level: 3 },
+                 notes: [{f: "D3", m: 49.994, ls: 0.34998, le: 1.63721}, {f: "F3", m: 53.007, ls: 0.34998, le: 1.64995}, {f: "Gs3", m: 56.002, ls: 0.34998, le: 1.64068}, {f: "B3", m: 58.998, ls: 0.34998, le: 1.65397}, {f: "D4", m: 62.005, ls: 0.34998, le: 1.65426}, {f: "F4", m: 65.005, ls: 0.34998, le: 1.65252}, {f: "Gs4", m: 67.99, ls: 0.34998, le: 1.64537}, {f: "B4", m: 70.989, ls: 0.34998, le: 1.6502}, {f: "D5", m: 74.008, ls: 0.34998, le: 1.64728}, {f: "F5", m: 77.009, ls: 0.34998, le: 1.65154}, {f: "Gs5", m: 79.998, ls: 0.34998, le: 1.64787}] }
+  };
+  function sampleSet() { var s = S.samp && SAMPLES[S.samp]; return s && s.state === 'ready' ? s : null; }
+  function tone() { var s = sampleSet(); return s ? s.tone : (TONES[S.wave] || PLAIN); }
   var FIXED_Q = 0.7;            // 필압 미지원 입력의 고정 음량
-  var S = { mode: 'stylo', wave: 'triangle', root: 0, scale: 'minor', oct: 3, gamma: 1, glide: true, snap: false, tiltVib: false, touch: false, vol: 0.5 };
+  var S = { mode: 'stylo', samp: null, wave: 'triangle', root: 0, scale: 'minor', oct: 3, gamma: 1, glide: true, snap: false, tiltVib: false, touch: false, vol: 0.5 };
 
   /* ================= Synth Engine ================= */
   var Synth = {
@@ -291,7 +311,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       this.nbp = c.createBiquadFilter(); this.nbp.type = 'bandpass'; this.nbp.Q.value = 0.9;
       this.noiseGain = c.createGain(); this.noiseGain.gain.value = 0;
       this.noise.connect(this.nbp); this.nbp.connect(this.noiseGain); this.noiseGain.connect(this.voice);
-      this.osc.connect(this.filter); this.osc2.connect(this.osc2Gain); this.osc2Gain.connect(this.filter);
+      this.oscMix = c.createGain();
+      this.osc.connect(this.oscMix); this.osc2.connect(this.osc2Gain); this.osc2Gain.connect(this.oscMix); this.oscMix.connect(this.filter);
       this.filter.connect(this.pk1); this.pk1.connect(this.pk2); this.pk2.connect(this.voice); this.voice.connect(this.master);
       this.waves = {};
       for (var k in TONES) {
@@ -312,11 +333,51 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       this.osc2Gain.gain.value = T.osc2;
       [this.pk1, this.pk2].forEach(function (p, i) { p.frequency.value = T.pk[i][0]; p.Q.value = T.pk[i][1]; p.gain.value = T.pk[i][2]; });
       this.nbp.frequency.value = T.nbp;
+      if (S.samp) this.loadSet(SAMPLES[S.samp]);
+    },
+    /* ---- 샘플 재생 ---- */
+    loadSet: function (set) {
+      if (set.state || !this.ctx) return;
+      var self = this, c = this.ctx;
+      set.state = 'loading'; set.done = 0; paintSamp();
+      Promise.all(set.notes.map(function (n) {
+        return fetch(set.dir + n.f + '.flac').then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.arrayBuffer();
+        }).then(function (data) {
+          return new Promise(function (res, rej) { var p = c.decodeAudioData(data, res, rej); if (p && p.catch) p.catch(rej); });
+        }).then(function (buf) { n.buf = buf; set.done++; paintSamp(); });
+      })).then(function () { set.state = 'ready'; self.setTone(); paintSamp(); },
+               function () { set.state = 'error'; paintSamp(); });
+    },
+    pick: function (set, midi, cur) {
+      var best = null, bd = 1e9;
+      set.notes.forEach(function (n) { var d = Math.abs(midi - n.m); if (d < bd) { bd = d; best = n; } });
+      return cur && Math.abs(midi - cur.m) <= bd + 1 ? cur : best;      // 경계에서 샘플이 오락가락하지 않게
+    },
+    startSrc: function (note, midi, offset, fade) {
+      var c = this.ctx, t = c.currentTime, src = c.createBufferSource(), g = c.createGain();
+      src.buffer = note.buf; src.loop = true; src.loopStart = note.ls; src.loopEnd = note.le;
+      src.playbackRate.value = Math.pow(2, (midi - note.m) / 12);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + fade);
+      if (src.detune) this.lfoGain.connect(src.detune);
+      src.connect(g); g.connect(this.filter); src.start(t, offset);
+      this.sv = { src: src, g: g, note: note };
+    },
+    killSrc: function (fade) {
+      var v = this.sv; if (!v) return;
+      var t = this.ctx.currentTime;
+      v.g.gain.cancelScheduledValues(t); v.g.gain.setValueAtTime(1, t); v.g.gain.linearRampToValueAtTime(0, t + fade);
+      try { v.src.stop(t + fade + 0.02); } catch (e) {}
+      this.sv = null;
     },
     running: function () { return !!this.ctx && this.ctx.state === 'running'; },
-    noteOn: function (hz) {
+    noteOn: function (hz, midi) {
       if (!this.ctx) return;
-      var t = this.ctx.currentTime;
+      var t = this.ctx.currentTime, set = sampleSet();
+      this.killSrc(0.01);
+      this.oscMix.gain.setValueAtTime(set ? 0 : 1, t);
+      if (set) this.startSrc(this.pick(set, midi), midi, 0, 0.004);
       var T = tone();
       [this.osc, this.osc2].forEach(function (o, i) {
         o.frequency.cancelScheduledValues(t); o.frequency.setValueAtTime(hz, t);
@@ -324,9 +385,17 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       });
       this.on = true;
     },
-    pitch: function (hz, tc) {
+    pitch: function (hz, tc, midi) {
       if (!this.ctx) return;
-      var t = this.ctx.currentTime;
+      var t = this.ctx.currentTime, set = sampleSet();
+      if (set && this.sv) {
+        var n = this.pick(set, midi, this.sv.note);
+        if (n !== this.sv.note) { this.killSrc(0.03); this.startSrc(n, midi, n.ls, 0.03); }   // 다른 녹음으로 넘어갈 때는 겹쳐서 전환
+        else {
+          var rate = Math.pow(2, (midi - n.m) / 12), pr = this.sv.src.playbackRate;
+          if (tc > 0) pr.setTargetAtTime(rate, t, tc); else { pr.cancelScheduledValues(t); pr.setValueAtTime(rate, t); }
+        }
+      }
       [this.osc, this.osc2].forEach(function (o) {
         if (tc > 0) o.frequency.setTargetAtTime(hz, t, tc);
         else { o.frequency.cancelScheduledValues(t); o.frequency.setValueAtTime(hz, t); }
@@ -348,6 +417,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       var t = this.ctx.currentTime;
       this.voice.gain.cancelScheduledValues(t);
       this.voice.gain.setTargetAtTime(0, t, 0.012);       // 약 40~50ms 릴리즈
+      if (this.sv) { try { this.sv.src.stop(t + 0.2); } catch (e) {} this.sv = null; }
       this.lfoGain.gain.setTargetAtTime(0, t, 0.02);
       this.on = false;
     },
@@ -355,6 +425,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       if (!this.ctx) return;
       var t = this.ctx.currentTime;
       this.voice.gain.cancelScheduledValues(t); this.voice.gain.setValueAtTime(0, t);
+      if (this.sv) { try { this.sv.src.stop(t); } catch (e) {} this.sv = null; }
       this.lfoGain.gain.cancelScheduledValues(t); this.lfoGain.gain.setValueAtTime(0, t);
       this.on = false;
     }
@@ -448,9 +519,9 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     var q = pen ? curve(e.pressure) : FIXED_Q;
     var m = S.mode === 'stylo' ? mapStylo(pt.x, pt.y) : mapRibbon(pt.x);
     var f = hz(m);
-    if (isDown || !Synth.on) Synth.noteOn(f);
-    else if (S.mode === 'ribbon' && !S.snap) Synth.pitch(f, 0.004);
-    else if (m !== cur.midi) Synth.pitch(f, S.glide ? 0.012 : 0);
+    if (isDown || !Synth.on) Synth.noteOn(f, m);
+    else if (S.mode === 'ribbon' && !S.snap) Synth.pitch(f, 0.004, m);
+    else if (m !== cur.midi) Synth.pitch(f, S.glide ? 0.012 : 0, m);
     var bright = S.mode === 'ribbon' ? Math.pow(2, (0.5 - Math.min(Math.max(pt.y, 0), 1)) * 2) : 1;   // 위 2배 ~ 아래 0.5배
     var vib = 0;
     if (S.tiltVib && e.pointerType === 'pen' && tiltOK()) {
@@ -542,7 +613,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     cursorEl = document.createElement('div'); cursorEl.className = 'cursor'; cursorEl.hidden = true; rb.appendChild(cursorEl);
     kb.hidden = S.mode !== 'stylo'; rb.hidden = S.mode !== 'ribbon';
     $('octVal').textContent = S.oct;
-    $('status').textContent = WAVE_LABEL[S.wave] + ' • ' + NAMES[S.root] + ' ' + SCALE_LABEL[S.scale] + ' • OCT ' + S.oct;
+    $('status').textContent = (S.samp ? SAMPLES[S.samp].label + ' SAMPLE' : WAVE_LABEL[S.wave]) + ' • ' + NAMES[S.root] + ' ' + SCALE_LABEL[S.scale] + ' • OCT ' + S.oct;
     litKey = null; hovKey = null;
   }
   function paintAudio() {
@@ -690,7 +761,20 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     });
   }
   seg('modes', function (v) { stop('모드 전환'); S.mode = v; hover = null; build(); });
-  seg('wave', function (v) { S.wave = v; Synth.setTone(); build(); });
+  function clearSeg(id) { $(id).querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); }); }
+  function paintSamp() {
+    var set = S.samp && SAMPLES[S.samp], el = $('sampState');
+    el.textContent = !set ? '' : set.state === 'loading' ? '불러오는 중 ' + set.done + '/' + set.notes.length
+      : set.state === 'error' ? '불러오지 못해 합성음으로 연주합니다' : set.state === 'ready' ? '' : '오디오를 켜면 불러옵니다';
+  }
+  seg('wave', function (v) { stop('음색 전환'); S.wave = v; S.samp = null; clearSeg('samp'); Synth.setTone(); paintSamp(); build(); });
+  seg('samp', function (v) {
+    stop('음색 전환');
+    S.samp = v; S.wave = SAMPLES[v].fallback;            // 샘플이 오기 전이나 실패했을 때는 같은 악기의 합성음
+    clearSeg('wave');
+    if (SAMPLES[v].state === 'error') SAMPLES[v].state = '';   // 다시 고르면 재시도
+    Synth.setTone(); paintSamp(); build();
+  });
   seg('curve', function (v) { S.gamma = parseFloat(v); });
   var rootSel = $('root');
   NAMES.forEach(function (n, i) { var o = document.createElement('option'); o.value = i; o.textContent = n; rootSel.appendChild(o); });
