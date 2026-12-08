@@ -247,7 +247,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 <div class="start" id="credit" role="dialog" aria-modal="true" aria-labelledby="creditTitle" hidden>
   <div class="card credits">
     <h2 id="creditTitle">샘플 출처</h2>
-    <p>SAMPLE 음색은 아래 녹음을 사용합니다. 두 악기 모두 음의 시작점에 맞춰 자르고, 반복 구간을 이어 붙이고, 음량을 맞춘 뒤 32kHz 모노 FLAC으로 다시 인코딩했습니다.</p>
+    <p>SAMPLE 음색은 아래 녹음을 사용합니다. 두 악기 모두 음의 시작점에 맞춰 자르고, 반복 구간을 이어 붙이고, 음량을 맞춘 뒤 모노 FLAC으로 다시 인코딩했습니다.</p>
     <dl>
       <dt>하모니카</dt>
       <dd>Hohner Special 20 (C) 녹음, <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">Versilian Community Sample Library (VCSL)</a>, Versilian Studios.
@@ -293,13 +293,14 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   };
   var PLAIN = { osc2: 0, det2: 0, pk: [[1000, 1, 0], [2000, 1, 0]], noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 1 };
   // 녹음 샘플 음색. m: 녹음의 실제 음높이(MIDI), ls/le: 끊김 없이 반복되는 구간(초). 사이 음은 재생 속도로 만든다.
+  // cut: 필압에 따른 필터 범위 [바닥 Hz, 폭 Hz]. 원음을 살리려고 합성음보다 훨씬 덜 깎는다. rel: 릴리즈 시간 상수(초).
   var SAMPLES = {
     harmonica: { dir: 'samples/harmonica/', label: 'HARMONICA', btn: 'samp-harm', state: '', done: 0,
-                 tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 2, level: 3 },
-                 notes: [{f: "C4", m: 60.036, ls: 0.34998, le: 1.64862}, {f: "E4", m: 64.0, ls: 0.34998, le: 1.64506}, {f: "C5", m: 72.017, ls: 0.34998, le: 1.65304}, {f: "E5", m: 75.993, ls: 0.34998, le: 1.65186}, {f: "G5", m: 79.006, ls: 0.34998, le: 1.64921}, {f: "C6", m: 84.001, ls: 0.34998, le: 1.64934}, {f: "E6", m: 87.992, ls: 0.34998, le: 1.65002}, {f: "G6", m: 91.039, ls: 0.34998, le: 1.6498}, {f: "C7", m: 96.016, ls: 0.34998, le: 1.64912}] },
+                 tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 3, cut: [3000, 13000], rel: 0.05 },
+                 notes: [{f: "C4", m: 60.036, ls: 0.34998, le: 4.34426}, {f: "E4", m: 64.0, ls: 0.34998, le: 4.27855}, {f: "C5", m: 72.017, ls: 0.34998, le: 4.35206}, {f: "E5", m: 75.993, ls: 0.34998, le: 4.34701}, {f: "G5", m: 79.006, ls: 0.34998, le: 4.01712}, {f: "C6", m: 84.001, ls: 0.34998, le: 4.2583}, {f: "E6", m: 87.992, ls: 0.34998, le: 3.51254}, {f: "G6", m: 91.039, ls: 0.34998, le: 4.10463}, {f: "C7", m: 96.016, ls: 0.34998, le: 2.57261}] },
     saxophone: { dir: 'samples/saxophone/', label: 'SAX', btn: 'samp-sax', state: '', done: 0,
-                 tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 2, level: 3 },
-                 notes: [{f: "D3", m: 49.994, ls: 0.34998, le: 1.63721}, {f: "F3", m: 53.007, ls: 0.34998, le: 1.64995}, {f: "Gs3", m: 56.002, ls: 0.34998, le: 1.64068}, {f: "B3", m: 58.998, ls: 0.34998, le: 1.65397}, {f: "D4", m: 62.005, ls: 0.34998, le: 1.65426}, {f: "F4", m: 65.005, ls: 0.34998, le: 1.65252}, {f: "Gs4", m: 67.99, ls: 0.34998, le: 1.64537}, {f: "B4", m: 70.989, ls: 0.34998, le: 1.6502}, {f: "D5", m: 74.008, ls: 0.34998, le: 1.64728}, {f: "F5", m: 77.009, ls: 0.34998, le: 1.65154}, {f: "Gs5", m: 79.998, ls: 0.34998, le: 1.64787}] }
+                 tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 3, cut: [3000, 13000], rel: 0.05 },
+                 notes: [{f: "D3", m: 49.994, ls: 0.34998, le: 4.3615}, {f: "Ds3", m: 51.001, ls: 0.34998, le: 4.3483}, {f: "E3", m: 52.004, ls: 0.34998, le: 4.3607}, {f: "F3", m: 53.007, ls: 0.34998, le: 4.34755}, {f: "Fs3", m: 54.006, ls: 0.34998, le: 4.35533}, {f: "G3", m: 55.003, ls: 0.34998, le: 4.35524}, {f: "Gs3", m: 56.002, ls: 0.34998, le: 4.35209}, {f: "As3", m: 57.999, ls: 0.34998, le: 4.34862}, {f: "B3", m: 58.998, ls: 0.34998, le: 4.34293}, {f: "C4", m: 60.002, ls: 0.34998, le: 4.34444}, {f: "Cs4", m: 61.003, ls: 0.34998, le: 4.34379}, {f: "D4", m: 62.005, ls: 0.34998, le: 4.34463}, {f: "Ds4", m: 63.003, ls: 0.34998, le: 4.3458}, {f: "E4", m: 64.008, ls: 0.34998, le: 4.34837}, {f: "F4", m: 65.005, ls: 0.34998, le: 4.35009}, {f: "Fs4", m: 66.001, ls: 0.34998, le: 4.35295}, {f: "G4", m: 67.033, ls: 0.34998, le: 4.35306}, {f: "Gs4", m: 67.99, ls: 0.34998, le: 4.34701}, {f: "A4", m: 68.993, ls: 0.34998, le: 4.3527}, {f: "As4", m: 69.992, ls: 0.34998, le: 4.34732}, {f: "B4", m: 70.989, ls: 0.34998, le: 4.3515}, {f: "C5", m: 72.005, ls: 0.34998, le: 4.34655}, {f: "Cs5", m: 72.995, ls: 0.34998, le: 4.35109}, {f: "D5", m: 74.008, ls: 0.34998, le: 4.34766}, {f: "Ds5", m: 74.998, ls: 0.34998, le: 4.35215}, {f: "E5", m: 76.007, ls: 0.34998, le: 4.3483}, {f: "F5", m: 77.009, ls: 0.34998, le: 4.35206}, {f: "Fs5", m: 77.99, ls: 0.34998, le: 4.35063}, {f: "G5", m: 79.003, ls: 0.34998, le: 4.34878}, {f: "Gs5", m: 79.998, ls: 0.34998, le: 4.35193}, {f: "A5", m: 80.989, ls: 0.34998, le: 4.35113}] }
   };
   function sampleSet() { var s = S.samp && SAMPLES[S.samp]; return s && s.state === 'ready' ? s : null; }
   function tone() { var s = sampleSet(); return s ? s.tone : (TONES[S.wave] || PLAIN); }
@@ -414,7 +415,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       var t = this.ctx.currentTime;
       var T = tone();
       this.voice.gain.setTargetAtTime(0.20 * q * T.level, t, 0.005);
-      this.filter.frequency.setTargetAtTime(Math.min((200 + 7800 * q * q) * bright * T.bright, 16000), t, 0.008);
+      var cut = T.cut ? (T.cut[0] + T.cut[1] * q) * bright : (200 + 7800 * q * q) * bright * T.bright;
+      this.filter.frequency.setTargetAtTime(Math.min(cut, 18000), t, 0.008);
       this.noiseGain.gain.setTargetAtTime(T.noise * (0.3 + 0.7 * q), t, 0.02);   // 숨소리
       this.osc.detune.setTargetAtTime(T.bend * q * q, t, 0.03);                    // 스쿠프에서 제 음으로, 세게 불면 살짝 처짐
       this.osc2.detune.setTargetAtTime(T.bend * q * q + T.det2, t, 0.03);
@@ -424,8 +426,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       if (!this.ctx) return;
       var t = this.ctx.currentTime;
       this.voice.gain.cancelScheduledValues(t);
-      this.voice.gain.setTargetAtTime(0, t, 0.012);       // 약 40~50ms 릴리즈
-      if (this.sv) { try { this.sv.src.stop(t + 0.2); } catch (e) {} this.sv = null; }
+      this.voice.gain.setTargetAtTime(0, t, tone().rel || 0.012);       // 합성음 약 40~50ms, 샘플 약 150ms 릴리즈
+      if (this.sv) { try { this.sv.src.stop(t + 0.6); } catch (e) {} this.sv = null; }
       this.lfoGain.gain.setTargetAtTime(0, t, 0.02);
       this.on = false;
     },

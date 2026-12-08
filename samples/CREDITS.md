@@ -1,7 +1,7 @@
 # Sample credits
 
 All files here were trimmed to the note onset, given a seamless sustain loop
-(crossfaded), level-matched, and re-encoded as 32 kHz mono FLAC.
+(crossfaded), level-matched, and re-encoded as 44.1 kHz mono 16-bit FLAC.
 
 ## harmonica/
 
