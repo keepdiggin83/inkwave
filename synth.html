@@ -168,6 +168,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       <button type="button" id="wave-tri" data-v="triangle" aria-pressed="true">TRI</button>
       <button type="button" id="wave-sq" data-v="square" aria-pressed="false">SQUARE</button>
       <button type="button" id="wave-saw" data-v="sawtooth" aria-pressed="false">SAW</button>
+      <button type="button" id="wave-harm" data-v="harmonica" aria-pressed="false">HARMONICA</button>
+      <button type="button" id="wave-sax" data-v="sax" aria-pressed="false">SAX</button>
     </div>
   </div>
   <div class="ctl"><label class="lbl" for="root">KEY</label><select id="root"></select>
@@ -246,7 +248,18 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   var NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
   var SCALES = { minor: [0,2,3,5,7,8,10], major: [0,2,4,5,7,9,11], pmin: [0,3,5,7,10], pmaj: [0,2,4,7,9], chroma: [0,1,2,3,4,5,6,7,8,9,10,11] };
   var SCALE_LABEL = { minor: 'MINOR', major: 'MAJOR', pmin: 'MINOR PENTA', pmaj: 'MAJOR PENTA', chroma: 'CHROMATIC' };
-  var WAVE_LABEL = { sine: 'SINE', triangle: 'TRI', square: 'SQUARE', sawtooth: 'SAW' };
+  var WAVE_LABEL = { sine: 'SINE', triangle: 'TRI', square: 'SQUARE', sawtooth: 'SAW', harmonica: 'HARMONICA', sax: 'SAX' };
+  // 합성 관악기 음색. harm: 배음 진폭, osc2/det2: 두 번째 리드와 어긋남(센트), pk: 포먼트 [Hz, Q, dB],
+  // noise/nbp: 숨소리 양과 중심 주파수, bend: 세게 불 때 음이 처지는 양(센트), scoop: 음 시작 때 아래에서 올라오는 양(센트)
+  function harmAmps(fn) { var a = []; for (var n = 1; n <= 28; n++) a.push(fn(n)); return a; }
+  var TONES = {
+    harmonica: { harm: harmAmps(function (n) { return (n % 2 ? 1 : 0.55) / Math.pow(n, 0.7); }),
+                 osc2: 0.55, det2: 8, pk: [[1150, 2, 7], [2600, 2.5, 8]], noise: 0.035, nbp: 3200, bend: -18, scoop: 0, bright: 1.7, level: 0.6 },
+    sax:       { harm: harmAmps(function (n) { return [1, 0.8, 0.62, 0.45, 0.5, 0.3, 0.22, 0.18][n - 1] || 1.4 / Math.pow(n, 1.15); }),
+                 osc2: 0, det2: 0, pk: [[540, 2.5, 9], [1500, 3, 7]], noise: 0.06, nbp: 1700, bend: 0, scoop: -45, bright: 1, level: 0.65 }
+  };
+  var PLAIN = { osc2: 0, det2: 0, pk: [[1000, 1, 0], [2000, 1, 0]], noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 1 };
+  function tone() { return TONES[S.wave] || PLAIN; }
   var FIXED_Q = 0.7;            // 필압 미지원 입력의 고정 음량
   var S = { mode: 'stylo', wave: 'triangle', root: 0, scale: 'minor', oct: 3, gamma: 1, glide: true, snap: false, tiltVib: false, touch: false, vol: 0.5 };
 
@@ -258,7 +271,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;
       var c = this.ctx = new AC({ latencyHint: 'interactive' });
-      this.osc = c.createOscillator(); this.osc.type = S.wave;
+      this.osc = c.createOscillator(); this.osc2 = c.createOscillator();
+      this.osc2Gain = c.createGain(); this.osc2Gain.gain.value = 0;
       this.filter = c.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.Q.value = 1; this.filter.frequency.value = 200;
       this.voice = c.createGain(); this.voice.gain.value = 0;
       this.master = c.createGain(); this.master.gain.value = S.vol * 2;
@@ -268,31 +282,65 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       this.analyser = c.createAnalyser(); this.analyser.fftSize = 2048;
       this.lfo = c.createOscillator(); this.lfo.frequency.value = 5.5;
       this.lfoGain = c.createGain(); this.lfoGain.gain.value = 0;
-      this.lfo.connect(this.lfoGain); this.lfoGain.connect(this.osc.detune);
-      this.osc.connect(this.filter); this.filter.connect(this.voice); this.voice.connect(this.master);
+      this.lfo.connect(this.lfoGain); this.lfoGain.connect(this.osc.detune); this.lfoGain.connect(this.osc2.detune);
+      this.pk1 = c.createBiquadFilter(); this.pk1.type = 'peaking';
+      this.pk2 = c.createBiquadFilter(); this.pk2.type = 'peaking';
+      var nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), nd = nb.getChannelData(0);
+      for (var i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+      this.noise = c.createBufferSource(); this.noise.buffer = nb; this.noise.loop = true;
+      this.nbp = c.createBiquadFilter(); this.nbp.type = 'bandpass'; this.nbp.Q.value = 0.9;
+      this.noiseGain = c.createGain(); this.noiseGain.gain.value = 0;
+      this.noise.connect(this.nbp); this.nbp.connect(this.noiseGain); this.noiseGain.connect(this.voice);
+      this.osc.connect(this.filter); this.osc2.connect(this.osc2Gain); this.osc2Gain.connect(this.filter);
+      this.filter.connect(this.pk1); this.pk1.connect(this.pk2); this.pk2.connect(this.voice); this.voice.connect(this.master);
+      this.waves = {};
+      for (var k in TONES) {
+        var h = TONES[k].harm, re = new Float32Array(h.length + 1), im = new Float32Array(h.length + 1);
+        for (var n = 0; n < h.length; n++) im[n + 1] = h[n];
+        this.waves[k] = c.createPeriodicWave(re, im);
+      }
+      this.osc2.start(); this.noise.start(); this.setTone();
       this.master.connect(this.limiter); this.limiter.connect(c.destination); this.limiter.connect(this.analyser);
       this.osc.start(); this.lfo.start();
       c.addEventListener('statechange', paintAudio);
       return true;
     },
+    setTone: function () {
+      if (!this.ctx) return;
+      var T = tone(), w = this.waves[S.wave];
+      [this.osc, this.osc2].forEach(function (o) { if (w) o.setPeriodicWave(w); else o.type = S.wave; });
+      this.osc2Gain.gain.value = T.osc2;
+      [this.pk1, this.pk2].forEach(function (p, i) { p.frequency.value = T.pk[i][0]; p.Q.value = T.pk[i][1]; p.gain.value = T.pk[i][2]; });
+      this.nbp.frequency.value = T.nbp;
+    },
     running: function () { return !!this.ctx && this.ctx.state === 'running'; },
     noteOn: function (hz) {
       if (!this.ctx) return;
       var t = this.ctx.currentTime;
-      this.osc.frequency.cancelScheduledValues(t); this.osc.frequency.setValueAtTime(hz, t);
+      var T = tone();
+      [this.osc, this.osc2].forEach(function (o, i) {
+        o.frequency.cancelScheduledValues(t); o.frequency.setValueAtTime(hz, t);
+        o.detune.cancelScheduledValues(t); o.detune.setValueAtTime(T.scoop + (i ? T.det2 : 0), t);
+      });
       this.on = true;
     },
     pitch: function (hz, tc) {
       if (!this.ctx) return;
       var t = this.ctx.currentTime;
-      if (tc > 0) this.osc.frequency.setTargetAtTime(hz, t, tc);
-      else { this.osc.frequency.cancelScheduledValues(t); this.osc.frequency.setValueAtTime(hz, t); }
+      [this.osc, this.osc2].forEach(function (o) {
+        if (tc > 0) o.frequency.setTargetAtTime(hz, t, tc);
+        else { o.frequency.cancelScheduledValues(t); o.frequency.setValueAtTime(hz, t); }
+      });
     },
     press: function (q, bright, vibCents) {
       if (!this.ctx) return;
       var t = this.ctx.currentTime;
-      this.voice.gain.setTargetAtTime(0.20 * q, t, 0.005);
-      this.filter.frequency.setTargetAtTime(Math.min((200 + 7800 * q * q) * bright, 16000), t, 0.008);
+      var T = tone();
+      this.voice.gain.setTargetAtTime(0.20 * q * T.level, t, 0.005);
+      this.filter.frequency.setTargetAtTime(Math.min((200 + 7800 * q * q) * bright * T.bright, 16000), t, 0.008);
+      this.noiseGain.gain.setTargetAtTime(T.noise * (0.3 + 0.7 * q), t, 0.02);   // 숨소리
+      this.osc.detune.setTargetAtTime(T.bend * q * q, t, 0.03);                    // 스쿠프에서 제 음으로, 세게 불면 살짝 처짐
+      this.osc2.detune.setTargetAtTime(T.bend * q * q + T.det2, t, 0.03);
       this.lfoGain.gain.setTargetAtTime(vibCents, t, 0.04);
     },
     noteOff: function () {
@@ -642,7 +690,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     });
   }
   seg('modes', function (v) { stop('모드 전환'); S.mode = v; hover = null; build(); });
-  seg('wave', function (v) { S.wave = v; if (Synth.osc) Synth.osc.type = v; build(); });
+  seg('wave', function (v) { S.wave = v; Synth.setTone(); build(); });
   seg('curve', function (v) { S.gamma = parseFloat(v); });
   var rootSel = $('root');
   NAMES.forEach(function (n, i) { var o = document.createElement('option'); o.value = i; o.textContent = n; rootSel.appendChild(o); });
