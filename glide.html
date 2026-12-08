@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>INKWAVE GLIDE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* 화면 전체가 게임 캔버스. 색은 INKWAVE 본편(index.html)의 청록 테마를 그대로 쓴다. */
+:root {
+  color-scheme: dark;
+  --bg: #142a29;
+  --panel: #1a3433;
+  --line: #2f4d4a;
+  --text: #e6f2ec;
+  --muted: #8fb0a6;
+  --mint: #8de3c1;
+  --warn: #f08a6c;
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: var(--bg); color: var(--text); font-family: var(--font-body);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+
+.hud { position: fixed; inset: 0; pointer-events: none; }
+.score {
+  position: absolute; top: 18px; left: 0; right: 0; text-align: center;
+  font: 600 56px/1 var(--font-mono); color: var(--text); text-shadow: 0 2px 0 var(--bg);
+}
+.best { position: absolute; top: 24px; left: 64px; font: 400 14px/1.4 var(--font-mono); color: var(--muted); }
+.bar { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; pointer-events: auto; }
+.bar a, .bar button {
+  font: 500 14px/1 var(--font-body); color: var(--muted); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 11px 14px; text-decoration: none; cursor: pointer;
+}
+.bar button b { color: var(--mint); font-weight: 500; }
+
+.card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 120px)); padding: 28px 28px 24px; text-align: center;
+  background: rgba(26, 52, 51, .94); border: 1px solid var(--line); border-radius: 16px;
+}
+.card h1 { margin: 0 0 6px; font: 600 28px/1.2 var(--font-mono); letter-spacing: .08em; color: var(--mint); }
+.card h1.over { color: var(--warn); }
+.card p { margin: 10px 0 0; font-size: 15px; line-height: 1.65; color: var(--text); }
+.card p.sub { color: var(--muted); font-size: 13px; }
+.card .big { font: 600 64px/1.1 var(--font-mono); margin: 8px 0 0; }
+.card .go { margin-top: 18px; font-weight: 700; color: var(--mint); animation: blink 1.4s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="hud">
+  <div class="score" id="score" hidden>0</div>
+  <div class="best" id="best"></div>
+  <div class="bar">
+    <button id="range" type="button">필압 범위 <b id="rangeLabel">보통</b></button>
+    <a href="index.html">신디사이저</a>
+  </div>
+  <div class="card" id="ready">
+    <h1>INKWAVE GLIDE</h1>
+    <p>펜을 <b>세게 누르면 위로</b>, <b>힘을 빼면 아래로</b>.<br>잉크 방울을 움직여 기둥 사이 틈을 통과하세요.</p>
+    <p class="sub">왼쪽 막대가 지금 필압입니다. 마우스·손가락은 위아래 위치로 조종합니다.</p>
+    <p class="go">화면에 펜을 대면 시작</p>
+  </div>
+  <div class="card" id="over" hidden>
+    <h1 class="over">부딪혔어요</h1>
+    <div class="big" id="finalScore">0</div>
+    <p class="sub" id="finalBest"></p>
+    <p class="go">펜을 다시 대면 재시작</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var cv = document.getElementById('cv'), g = cv.getContext('2d');
+  var $ = function (id) { return document.getElementById(id); };
+  var css = getComputedStyle(document.documentElement);
+  var C = {}; ['bg', 'panel', 'line', 'text', 'muted', 'mint', 'warn'].forEach(function (k) { C[k] = css.getPropertyValue('--' + k).trim(); });
+
+  /* ---------- 저장 ---------- */
+  function load(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  /* ---------- 필압 범위: 이 필압에서 방울이 화면 꼭대기에 닿는다 ---------- */
+  var RANGES = [{ name: '가볍게', max: 0.4 }, { name: '보통', max: 0.6 }, { name: '세게', max: 0.85 }];
+  var P_MIN = 0.02;
+  var rangeIx = Math.min(RANGES.length - 1, Math.max(0, parseInt(load('glide.range', '1'), 10) || 0));
+  function showRange() { $('rangeLabel').textContent = RANGES[rangeIx].name; }
+  $('range').addEventListener('click', function () {
+    rangeIx = (rangeIx + 1) % RANGES.length; save('glide.range', String(rangeIx)); showRange();
+  });
+  showRange();
+
+  /* ---------- 입력: level 0(바닥)~1(꼭대기) ---------- */
+  var input = { level: 0, raw: 0, pen: false, id: null };
+  function readPointer(e, down) {
+    if (e.pointerType === 'pen') {
+      input.pen = true;
+      input.raw = down ? e.pressure : 0;
+      input.level = down ? Math.min(1, Math.max(0, (e.pressure - P_MIN) / (RANGES[rangeIx].max - P_MIN))) : 0;
+    } else {
+      /* 필압이 없는 입력은 세로 위치를 필압 대신 쓴다 */
+      input.pen = false;
+      input.level = Math.min(1, Math.max(0, 1 - (e.clientY - top()) / (bottom() - top())));
+      input.raw = input.level;
+    }
+  }
+  cv.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (input.id != null && e.pointerId !== input.id && e.pointerType !== 'pen') return;
+    input.id = e.pointerId;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    readPointer(e, true);
+    press();
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (e.pointerId === input.id) readPointer(e, e.pointerType === 'pen' ? e.buttons !== 0 : true);
+    else if (input.id == null && e.pointerType === 'mouse') readPointer(e, true);
+  });
+  function release(e) {
+    if (e.pointerId !== input.id) return;
+    input.id = null;
+    if (e.pointerType !== 'mouse') { input.level = 0; input.raw = 0; }
+  }
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* ---------- 소리 (짧은 효과음 두 개) ---------- */
+  var ac = null;
+  function beep(freq, to, dur, type, vol) {
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      var o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime;
+      o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+      a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(a).connect(ac.destination); o.start(t); o.stop(t + dur);
+    } catch (e) {}
+  }
+
+  /* ---------- 화면 크기 ---------- */
+  var W = 0, H = 0, dpr = 1;
+  function top() { return H * 0.06; }
+  function bottom() { return H * 0.94; }
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  /* ---------- 게임 상태 (세로 길이는 모두 화면 높이 H에 대한 비율) ---------- */
+  var state = 'ready';          // ready | play | over
+  var px = 0, py = 0.5;         // 방울 위치: x는 px, y는 0(꼭대기)~1(바닥) 비율
+  var R = 0.024;                // 방울 반지름
+  var walls = [], trail = [], specks = [];
+  var score = 0, best = parseInt(load('glide.best', '0'), 10) || 0;
+  var dist = 0, overAt = 0, flash = 0;
+  var WALL_W = 0.13, SPACING = 0.78;
+
+  function speed() { return Math.min(0.9, 0.42 + score * 0.012); }           // 화면 높이/초
+  function gapSize() { return Math.max(0.24, 0.36 - score * 0.004); }
+  function showBest() { $('best').textContent = best > 0 ? 'BEST ' + best : ''; }
+  showBest();
+
+  function addWall(x) {
+    var gap = gapSize(), prev = walls.length ? walls[walls.length - 1].c : 0.5;
+    var lo = 0.06 + gap / 2 + 0.04, hi = 0.94 - gap / 2 - 0.04;
+    var c = prev + (Math.random() * 2 - 1) * 0.42;
+    c = Math.min(hi, Math.max(lo, c));
+    walls.push({ x: x, c: c, gap: gap, passed: false });
+  }
+  function reset() {
+    walls = []; trail = []; score = 0; dist = 0;
+    px = Math.max(W * 0.24, 90);
+    var x = W + H * 0.5;
+    while (x < W + H * 0.5 + H * SPACING * 6) { addWall(x); x += H * SPACING; }
+    $('score').textContent = '0';
+  }
+  function press() {
+    if (state === 'ready' || (state === 'over' && performance.now() - overAt > 500)) {
+      reset(); state = 'play';
+      $('ready').hidden = true; $('over').hidden = true; $('score').hidden = false;
+    }
+  }
+  function crash() {
+    state = 'over'; overAt = performance.now(); flash = 1;
+    var isBest = score > best;
+    if (isBest) { best = score; save('glide.best', String(best)); showBest(); }
+    $('finalScore').textContent = score;
+    $('finalBest').textContent = isBest && score > 0 ? '새 최고 기록!' : '최고 기록 ' + best;
+    $('over').hidden = false; $('score').hidden = true;
+    beep(180, 50, 0.35, 'sawtooth', 0.18);
+  }
+
+  for (var i = 0; i < 40; i++) specks.push({ x: Math.random(), y: Math.random(), z: 0.25 + Math.random() * 0.75 });
+
+  /* ---------- 갱신 ---------- */
+  function update(dt) {
+    /* 필압이 곧 높이: 목표 높이로 부드럽게 따라간다 */
+    var target = top() / H + (1 - input.level) * (bottom() - top()) / H;
+    if (state !== 'over') py += (target - py) * (1 - Math.exp(-dt * 11));
+    flash = Math.max(0, flash - dt * 3);
+    if (state !== 'play') return;
+
+    var v = speed() * H * dt;
+    dist += v;
+    specks.forEach(function (s) { s.x -= v * s.z * 0.25 / W; if (s.x < 0) { s.x += 1; s.y = Math.random(); } });
+    trail.forEach(function (p) { p.x -= v; });
+    trail.push({ x: px, y: py });
+    while (trail.length && trail[0].x < -10) trail.shift();
+
+    var r = R * H, y = py * H, ww = WALL_W * H;
+    for (var i = 0; i < walls.length; i++) {
+      var w = walls[i]; w.x -= v;
+      if (!w.passed && w.x + ww < px - r) {
+        w.passed = true; score++; $('score').textContent = score;
+        beep(660 + Math.min(score, 30) * 12, 990 + Math.min(score, 30) * 12, 0.09, 'sine', 0.12);
+      }
+      /* 원과 위·아래 기둥 사각형의 충돌 */
+      var nx = Math.max(w.x, Math.min(px, w.x + ww)), dx = px - nx;
+      var gTop = (w.c - w.gap / 2) * H, gBot = (w.c + w.gap / 2) * H;
+      var dyT = y - Math.min(y, gTop), dyB = Math.max(y, gBot) - y;
+      if (dx * dx + dyT * dyT < r * r * 0.81 || dx * dx + dyB * dyB < r * r * 0.81) { crash(); return; }
+    }
+    if (walls.length && walls[0].x + ww < -20) walls.shift();
+    var last = walls[walls.length - 1];
+    if (last.x < W + H * SPACING) addWall(last.x + H * SPACING);
+  }
+
+  /* ---------- 그리기 ---------- */
+  function draw() {
+    g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+
+    g.fillStyle = C.line;
+    specks.forEach(function (s) { g.globalAlpha = s.z * 0.8; g.fillRect(s.x * W, s.y * H, 2 * s.z + 1, 2 * s.z + 1); });
+    g.globalAlpha = 1;
+
+    /* 위아래 경계선 */
+    g.strokeStyle = C.line; g.lineWidth = 1; g.setLineDash([4, 8]);
+    g.beginPath(); g.moveTo(0, top()); g.lineTo(W, top()); g.moveTo(0, bottom()); g.lineTo(W, bottom()); g.stroke();
+    g.setLineDash([]);
+
+    /* 기둥 */
+    var ww = WALL_W * H, rad = Math.min(14, ww / 4);
+    walls.forEach(function (w) {
+      if (w.x > W || w.x + ww < 0) return;
+      var gTop = (w.c - w.gap / 2) * H, gBot = (w.c + w.gap / 2) * H;
+      g.fillStyle = C.panel; g.strokeStyle = w.passed ? C.line : C.muted; g.lineWidth = 2;
+      pillar(w.x, -rad, ww, gTop + rad, rad);
+      pillar(w.x, gBot, ww, H - gBot + rad, rad);
+    });
+
+    /* 잉크 자국 */
+    if (trail.length > 1) {
+      var grad = g.createLinearGradient(0, 0, px, 0);
+      grad.addColorStop(0, 'rgba(141,227,193,0)'); grad.addColorStop(1, 'rgba(141,227,193,.75)');
+      g.strokeStyle = grad; g.lineWidth = Math.max(3, R * H * 0.45); g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(trail[0].x, trail[0].y * H);
+      for (var i = 1; i < trail.length; i++) g.lineTo(trail[i].x, trail[i].y * H);
+      g.stroke();
+    }
+
+    /* 잉크 방울 */
+    var r = R * H, y = py * H, x = state === 'ready' ? Math.max(W * 0.24, 90) : px;
+    g.fillStyle = state === 'over' ? C.warn : C.mint;
+    g.globalAlpha = 0.18; g.beginPath(); g.arc(x, y, r * 1.9, 0, 6.2832); g.fill();
+    g.globalAlpha = 1; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+    g.fillStyle = C.bg; g.beginPath(); g.arc(x + r * 0.35, y - r * 0.2, r * 0.22, 0, 6.2832); g.fill();
+
+    /* 필압 막대 */
+    var bx = 22, bw = 12, bt = top(), bh = bottom() - top();
+    g.fillStyle = C.panel; g.strokeStyle = C.line; g.lineWidth = 1;
+    g.fillRect(bx, bt, bw, bh); g.strokeRect(bx + 0.5, bt + 0.5, bw - 1, bh - 1);
+    g.fillStyle = C.mint; g.fillRect(bx + 2, bt + bh * (1 - input.level), bw - 4, bh * input.level);
+    g.fillStyle = C.muted; g.font = '400 11px ' + css.getPropertyValue('--font-mono');
+    g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillText((input.pen ? 'P ' : 'Y ') + input.raw.toFixed(2), bx - 6, bottom() + 8);
+
+    if (flash > 0) { g.fillStyle = C.warn; g.globalAlpha = flash * 0.25; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  }
+  function pillar(x, y, w, h, r) {
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+    g.fill(); g.stroke();
+  }
+
+  /* ---------- 루프 ---------- */
+  var lastT = performance.now();
+  function frame(t) {
+    var dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+    update(dt); draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
