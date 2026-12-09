@@ -4,77 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>INKWAVE GLIDE</title>
+<meta name="description" content="필압으로 조종하는 미니 게임. 펜을 세게 누르면 잉크 방울이 올라가고 힘을 빼면 내려갑니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-/* 화면 전체가 게임 캔버스. 색은 INKWAVE 본편(synth.html)의 청록 테마를 그대로 쓴다. */
-:root {
-  color-scheme: dark;
-  --bg: #142a29;
-  --panel: #1a3433;
-  --line: #2f4d4a;
-  --text: #e6f2ec;
-  --muted: #8fb0a6;
-  --mint: #8de3c1;
-  --warn: #f08a6c;
-  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-}
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; overflow: hidden; }
-body {
-  background: var(--bg); color: var(--text); font-family: var(--font-body);
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-  overscroll-behavior: none;
-}
+/* Hallmark · shape: app screen · genre: atmospheric · theme: brand · redesign: full
+ * paper: oklch(26% 0.03 190) · accent: oklch(85% 0.1 165) · display: Noto Sans KR · body: Noto Sans KR
+ * nav: kept, two controls top right · signature: the ink drop riding the pressure bar, kept on the canvas · states: ready, playing, over
+ * axes: dark/sans/mint · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, the game canvas is the screen and stays; the centred mono card became a left-set briefing with one prompt line */
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* 화면 전체가 게임 캔버스. 색과 컨트롤은 tokens.css, base.css 를 그대로 쓴다. */
+html, body { height: 100%; overflow-y: clip; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 
 .hud { position: fixed; inset: 0; pointer-events: none; }
-.score {
-  position: absolute; top: 18px; left: 0; right: 0; text-align: center;
-  font: 600 56px/1 var(--font-mono); color: var(--text); text-shadow: 0 2px 0 var(--bg);
-}
-.best { position: absolute; top: 24px; left: 64px; font: 400 14px/1.4 var(--font-mono); color: var(--muted); }
-.bar { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; pointer-events: auto; }
-.bar a, .bar button {
-  font: 500 14px/1 var(--font-body); color: var(--muted); background: var(--panel);
-  border: 1px solid var(--line); border-radius: 8px; padding: 11px 14px; text-decoration: none; cursor: pointer;
-}
-.bar button b { color: var(--mint); font-weight: 500; }
+.score { position: absolute; top: var(--space-2xl); left: 0; right: 0; text-align: center; font-size: var(--text-figure); line-height: 1; color: var(--color-ink); text-shadow: 0 2px 0 var(--color-paper); }
+.best { position: absolute; top: var(--space-lg); left: var(--space-2xl); font-size: var(--text-sm); line-height: 1.4; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.bar { position: absolute; top: var(--space-md); right: var(--space-md); display: flex; gap: var(--space-xs); pointer-events: auto; }
+.bar .btn { background: var(--color-paper-2); }
+.bar .btn:hover { background: var(--color-paper-3); }
 
-.card {
+.brief {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(440px, calc(100% - 120px)); padding: 28px 28px 24px; text-align: center;
-  background: rgba(26, 52, 51, .94); border: 1px solid var(--line); border-radius: 16px;
+  width: min(480px, calc(100% - var(--space-xl))); padding: var(--space-xl);
+  display: grid; gap: var(--space-md); justify-items: start;
+  background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card);
 }
-.card h1 { margin: 0 0 6px; font: 600 28px/1.2 var(--font-mono); letter-spacing: .08em; color: var(--mint); }
-.card h1.over { color: var(--warn); }
-.card p { margin: 10px 0 0; font-size: 15px; line-height: 1.65; color: var(--text); }
-.card p.sub { color: var(--muted); font-size: 13px; }
-.card .big { font: 600 64px/1.1 var(--font-mono); margin: 8px 0 0; }
-.card .go { margin-top: 18px; font-weight: 700; color: var(--mint); animation: blink 1.4s ease-in-out infinite; }
-@keyframes blink { 50% { opacity: .35; } }
+.brief h1 { max-width: none; font-size: var(--text-xl); line-height: 1.2; }
+.brief h1.wordmark { font-size: var(--text-lg); font-weight: 500; letter-spacing: var(--tracking-wordmark); }
+.brief h1.over { color: var(--color-error); }
+.brief p { font-size: var(--text-md); line-height: 1.65; text-wrap: pretty; }
+.brief p.sub { color: var(--color-muted); font-size: var(--text-sm); }
+.brief .big { font-size: 4rem; line-height: 1; }
+.brief .go { width: 100%; padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); font-size: var(--text-md); font-weight: 700; color: var(--color-accent); animation: blink 1.4s var(--ease-in-out) 4; }
+@keyframes blink { 50% { opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .brief .go { animation: none; } }
+@media (max-width: 40rem) {
+  .brief { padding: var(--space-lg); }
+  .best { top: var(--space-3xl); left: var(--space-2xl); }
+}
 </style>
 </head>
 <body>
-<canvas id="cv"></canvas>
+<canvas id="cv" role="img" aria-label="GLIDE 게임 화면. 필압에 따라 잉크 방울이 오르내립니다."></canvas>
 <div class="hud">
-  <div class="score" id="score" hidden>0</div>
+  <div class="score figure" id="score" hidden>0</div>
   <div class="best" id="best"></div>
   <div class="bar">
-    <button id="range" type="button">필압 범위 <b id="rangeLabel">보통</b></button>
-    <a href="index.html">메인</a>
+    <button class="btn" id="range" type="button">필압 범위 <b id="rangeLabel">보통</b></button>
+    <a class="btn" href="index.html">메인</a>
   </div>
-  <div class="card" id="ready">
-    <h1>INKWAVE GLIDE</h1>
+  <div class="brief" id="ready">
+    <h1 class="wordmark">INKWAVE GLIDE</h1>
     <p>펜을 <b>세게 누르면 위로</b>, <b>힘을 빼면 아래로</b>.<br>잉크 방울을 움직여 기둥 사이 틈을 통과하세요.</p>
     <p class="sub">왼쪽 막대가 지금 필압입니다. 마우스·손가락은 위아래 위치로 조종합니다.</p>
     <p class="go">화면에 펜을 대면 시작</p>
   </div>
-  <div class="card" id="over" hidden>
+  <div class="brief" id="over" hidden>
     <h1 class="over">부딪혔어요</h1>
-    <div class="big" id="finalScore">0</div>
+    <div class="big figure" id="finalScore">0</div>
     <p class="sub" id="finalBest"></p>
     <p class="go">펜을 다시 대면 재시작</p>
   </div>
@@ -174,7 +166,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
 
   function speed() { return Math.min(0.9, 0.42 + score * 0.012); }           // 화면 높이/초
   function gapSize() { return Math.max(0.24, 0.36 - score * 0.004); }
-  function showBest() { $('best').textContent = best > 0 ? 'BEST ' + best : ''; }
+  function showBest() { $('best').textContent = best > 0 ? '최고 기록 ' + best : ''; }
   showBest();
 
   function addWall(x) {
@@ -287,7 +279,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
     g.fillStyle = C.panel; g.strokeStyle = C.line; g.lineWidth = 1;
     g.fillRect(bx, bt, bw, bh); g.strokeRect(bx + 0.5, bt + 0.5, bw - 1, bh - 1);
     g.fillStyle = C.mint; g.fillRect(bx + 2, bt + bh * (1 - input.level), bw - 4, bh * input.level);
-    g.fillStyle = C.muted; g.font = '400 11px ' + css.getPropertyValue('--font-mono');
+    g.fillStyle = C.muted; g.font = '500 11px ' + css.getPropertyValue('--font-mono');
     g.textAlign = 'left'; g.textBaseline = 'top';
     g.fillText((input.pen ? 'P ' : 'Y ') + input.raw.toFixed(2), bx - 6, bottom() + 8);
 

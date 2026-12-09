@@ -5,226 +5,232 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>INKWAVE</title>
 <meta name="claude:search" content="INKWAVE v0.1 프로토타입. 펜 태블릿의 필압으로 연주하는 단음 펜 신디사이저로, 2옥타브 건반을 펜으로 짚는 STYLO 모드와 연속 음높이를 긋는 RIBBON 모드가 있다. 필압이 음량과 필터 밝기를 바꾸고, 파형·스케일·필압 커브를 고를 수 있으며, 필압·기울기·이벤트 간격·오디오 지연을 보여 주는 입력 진단 패널이 붙어 있다. 짙은 청록 바탕에 민트색 파형이 흐르는 스타일로폰풍 웹 악기.">
+<meta name="description" content="필압으로 연주하는 펜 신디사이저. 건반을 짚거나 리본을 그어 소리를 냅니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-/* 레이아웃: 상단에 설정과 파형, 그 아래 전체가 연주 영역, 오른쪽에 접을 수 있는 진단 열. 기획서의 짙은 청록 한 가지 테마. */
-:root {
-  color-scheme: dark;
-  --bg: #142a29;
-  --panel: #1a3433;
-  --line: #2f4d4a;
-  --text: #e6f2ec;
-  --muted: #8fb0a6;
-  --mint: #8de3c1;
-  --key-white: #d6e3dc;
-  --key-black: #33504b;
-  --warn: #f08a6c;
-  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-}
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; }
+/* Hallmark · shape: app screen · genre: atmospheric · theme: brand · redesign: full
+ * paper: oklch(26% 0.03 190) · accent: oklch(85% 0.1 165) · display: Noto Sans KR · body: Noto Sans KR
+ * nav: kept, a top bar with the mode tabs · signature: the two-octave keybed filling the screen under the scope · states: start, playing, samples loading, samples failed
+ * axes: dark/sans/mint · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V3 · weakest: V, the instrument shell stays; the settings left the bare page for one toolbar well and the readout became a meter row led by the note */
+/* Hallmark · finish-review: subagent · 8 findings · 8 resolved · gap: none */
+/* Hallmark · answered F4 · the mint fill on a segment marks the selected instrument, wave and curve, a state and not a second action; the one filled action is the start button in its dialog */
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* 레이아웃: 상단 막대, 설정 도구줄, 그 아래 전체가 연주 영역, 오른쪽에 접을 수 있는 진단 열. */
+html, body { height: 100%; }
 body {
-  background: var(--bg); color: var(--text);
-  font-family: var(--font-body); font-size: 13px;
-  display: flex; flex-direction: column; overflow: hidden;
+  font-size: var(--text-sm); line-height: 1.4;
+  display: flex; flex-direction: column; overflow-y: clip;
   overscroll-behavior: none;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-button, select, input { font: inherit; color: inherit; }
-button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+button, select, input { color: inherit; }
 
-/* 상단 */
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 16px 6px; }
-.logo { font-weight: 500; font-size: 18px; letter-spacing: 0.32em; margin: 0; }
-.modes { display: flex; gap: 2px; }
+/* 상단 막대 */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-lg); padding: var(--space-xs) var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.logo { max-width: none; font-size: var(--text-lg); font-weight: 500; letter-spacing: var(--tracking-wordmark); line-height: 1; }
+.logo a { display: inline-flex; align-items: center; min-height: var(--control); color: inherit; text-decoration: none; }
+.modes { display: flex; gap: var(--space-2xs); }
 .modes button {
-  background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 10px; min-height: 34px;
-  color: var(--muted); letter-spacing: 0.08em; cursor: pointer;
+  background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 var(--space-sm); min-height: var(--control);
+  color: var(--color-muted); font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: color var(--dur-micro) var(--ease-out);
 }
-.modes button[aria-pressed="true"] { color: var(--mint); border-bottom-color: var(--mint); }
-.modes button:disabled { opacity: .45; cursor: default; }
-.modes small { font-size: 10px; margin-left: 4px; }
-#status { color: var(--muted); letter-spacing: 0.06em; font-size: 12px; white-space: nowrap; }
-.right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-.chip {
-  background: none; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; min-height: 34px;
-  letter-spacing: 0.06em; font-size: 12px; cursor: pointer; white-space: nowrap;
-}
-.chip[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
-#audioBtn::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 7px; }
-#audioBtn.on::before { background: var(--mint); }
-#panic { border-color: var(--warn); color: var(--warn); font-weight: 700; }
-#panic:active { background: var(--warn); color: var(--bg); }
+.modes button:hover { color: var(--color-ink); }
+.modes button:active { color: var(--color-accent); }
+.modes button[aria-pressed="true"] { color: var(--color-ink); border-bottom-color: var(--color-accent); }
+.modes button:disabled { opacity: 0.55; color: var(--color-muted); cursor: not-allowed; }
+.modes small { font-size: var(--text-xs); margin-left: var(--space-2xs); }
+#status { color: var(--color-muted); white-space: nowrap; }
+.right { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+#audioBtn.on { border-color: var(--color-accent); color: var(--color-accent); }
 
-.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 4px 16px 10px; border-bottom: 1px solid var(--line); }
-.ctl { display: flex; align-items: center; gap: 6px; }
-.ctl > .lbl { color: var(--muted); font-size: 11px; letter-spacing: 0.08em; white-space: nowrap; }
-.seg { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
-.seg button { background: none; border: 0; border-left: 1px solid var(--line); padding: 5px 9px; min-height: 32px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+/* 설정 도구줄 */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); padding: var(--space-xs) var(--space-md); background: var(--color-paper-2); }
+.ctl { display: flex; align-items: center; gap: var(--space-xs); }
+.ctl > .lbl { color: var(--color-muted); white-space: nowrap; }
+.seg { display: flex; border: var(--rule-hair) solid var(--color-edge); border-radius: var(--radius-control); overflow: hidden; }
+.seg button {
+  background: none; border: 0; border-left: var(--rule-hair) solid var(--color-rule); padding: 0 var(--space-sm); min-height: 36px; cursor: pointer; white-space: nowrap;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
 .seg button:first-child { border-left: 0; }
-.seg button:disabled { opacity: .4; cursor: default; }
-.seg button[aria-pressed="true"] { background: var(--mint); color: var(--bg); font-weight: 700; }
-select { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 5px 6px; min-height: 32px; font-size: 12px; }
-.step { background: none; border: 1px solid var(--line); border-radius: 4px; width: 32px; min-height: 32px; cursor: pointer; font-size: 15px; }
-#octVal { font-family: var(--font-mono); min-width: 1.4em; text-align: center; }
-.chk { display: flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; white-space: nowrap; }
-.chk input { accent-color: var(--mint); width: 15px; height: 15px; margin: 0; }
-input[type="range"] { accent-color: var(--mint); width: 110px; }
+.seg button:hover { background: var(--color-paper-3); }
+.seg button:active { background: var(--color-rule); }
+.seg button:focus-visible { outline-offset: -2px; }
+.seg button:disabled { opacity: 0.55; color: var(--color-muted); background: none; cursor: not-allowed; }
+.seg button[aria-pressed="true"] { background: var(--color-accent); color: var(--color-accent-ink); font-weight: 700; }
+select { background: var(--color-paper); border: var(--rule-hair) solid var(--color-edge); border-radius: var(--radius-control); padding: 0 var(--space-xs); min-height: 36px; cursor: pointer; }
+.step { background: none; border: var(--rule-hair) solid var(--color-edge); border-radius: var(--radius-control); width: 36px; min-height: 36px; cursor: pointer; font-size: var(--text-md); transition: background-color var(--dur-micro) var(--ease-out); }
+.step:hover { background: var(--color-paper-3); }
+.step:active { background: var(--color-rule); }
+#octVal { font-family: var(--font-mono); font-weight: 500; min-width: 1.4em; text-align: center; }
+.chk { display: flex; align-items: center; gap: var(--space-xs); min-height: 36px; cursor: pointer; white-space: nowrap; }
+.chk input { accent-color: var(--color-accent); width: 16px; height: 16px; margin: 0; }
+input[type="range"] { accent-color: var(--color-accent); width: 96px; }
+#sampState:has(+ #sampRetry:not([hidden])) { color: var(--color-error); }
 
 /* 본문 */
 .body { flex: 1 1 auto; min-height: 0; display: flex; }
 .stage { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.scope { position: relative; height: 84px; flex: 0 0 auto; border-bottom: 1px solid var(--line); }
+.scope { position: relative; height: 84px; flex: 0 0 auto; border-bottom: var(--rule-hair) solid var(--color-rule); }
 .scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; padding: 8px 16px; font-family: var(--font-mono); font-size: 13px; }
-.read .k { color: var(--muted); margin-right: 8px; letter-spacing: 0.06em; }
-.read .v { color: var(--mint); font-weight: 600; }
-#rNote { display: inline-block; min-width: 6.5em; }
+.read { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2xs) var(--space-xl); padding: var(--space-sm) var(--space-md); }
+.read .k { color: var(--color-muted); margin-right: var(--space-xs); }
+.read .v { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--color-accent); }
+#rNote { display: inline-block; min-width: 5em; font-size: var(--text-xl); line-height: 1; }
 #rPress { display: inline-block; min-width: 3.2em; }
-.pbar { display: inline-block; vertical-align: middle; width: 120px; height: 8px; background: var(--panel); border: 1px solid var(--line); margin-left: 6px; }
-.pbar i { display: block; height: 100%; width: 0; background: var(--mint); }
+.pbar { display: inline-block; vertical-align: middle; width: 120px; height: 8px; background: var(--color-paper-2); border: var(--rule-hair) solid var(--color-edge); margin-left: var(--space-xs); }
+.pbar i { display: block; height: 100%; width: 0; background: var(--color-accent); }
 
-.pad { position: relative; flex: 1 1 auto; min-height: 0; margin: 0 16px 16px; touch-action: none; cursor: crosshair; }
+.pad { position: relative; flex: 1 1 auto; min-height: 0; margin: 0 var(--space-md) var(--space-md); touch-action: none; cursor: crosshair; }
 /* STYLO 건반 */
-.kb { position: absolute; inset: 0; display: flex; gap: 3px; }
+.kb { position: absolute; inset: 0; display: flex; gap: var(--space-3xs); }
 .wk {
-  flex: 1 1 0; min-width: 0; background: var(--key-white); border-radius: 0 0 4px 4px; color: #1c3331;
-  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px; font-size: 13px; font-weight: 500;
+  flex: 1 1 0; min-width: 0; background: var(--key-white); border-radius: 0 0 var(--radius-control) var(--radius-control); color: var(--key-ink);
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--space-sm); font-weight: 500;
 }
 .bk {
-  position: absolute; top: 0; height: 58%; width: 3.9%; background: var(--key-black); border-radius: 0 0 4px 4px;
-  color: var(--text); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; font-size: 10px;
+  position: absolute; top: 0; height: 58%; width: 3.9%; background: var(--key-black); border-radius: 0 0 var(--space-2xs) var(--space-2xs);
+  color: var(--color-ink); display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--space-xs); font-size: var(--text-xs);
 }
-.wk.out { background: #6f8580; color: #40524f; }
-.bk.out { background: #1f3634; color: transparent; }
-.wk.root, .bk.root { box-shadow: inset 0 -5px 0 var(--mint); }
-.wk.hover, .bk.hover { outline: 2px solid var(--mint); outline-offset: -2px; }
-.wk.on, .bk.on { background: var(--mint); color: var(--bg); }
+.wk.out { background: var(--key-out); color: var(--key-out-ink); }
+.bk.out { background: var(--key-black-out); color: transparent; }
+.wk.root, .bk.root { box-shadow: inset 0 -6px 0 var(--color-accent); }
+.wk.hover, .bk.hover { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.wk.on, .bk.on { background: var(--color-accent); color: var(--color-accent-ink); }
 /* RIBBON */
-.rb { position: absolute; inset: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
-.gl { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); opacity: .5; }
-.gl.in { opacity: 1; background: #47706a; }
-.gl.root { background: var(--mint); opacity: .7; }
-.gl span { position: absolute; bottom: 8px; left: 5px; font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
-.gl.root span { color: var(--mint); }
-.rb .ax { position: absolute; right: 10px; font-size: 11px; color: var(--muted); }
+.rb { position: absolute; inset: 0; background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-control); overflow: hidden; }
+.gl { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-rule); opacity: 0.5; }
+.gl.in { opacity: 1; background: var(--grid-in); }
+.gl.root { background: var(--color-accent); opacity: 0.7; }
+.gl span { position: absolute; bottom: var(--space-xs); left: var(--space-2xs); font-size: var(--text-xs); color: var(--color-muted); font-family: var(--font-mono); }
+.gl.root span { color: var(--color-accent); }
+.rb .ax { position: absolute; right: var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); }
 .cursor {
-  position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
-  background: var(--mint); pointer-events: none; opacity: .9; will-change: transform, left, top;
+  position: absolute; width: 24px; height: 24px; margin: calc(var(--space-sm) * -1) 0 0 calc(var(--space-sm) * -1); border-radius: 50%;
+  background: var(--color-accent); pointer-events: none; opacity: 0.9; will-change: transform, left, top;
 }
-.cursor.hover { background: none; border: 2px solid var(--mint); }
-.note { position: absolute; left: 12px; top: 10px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.cursor.hover { background: none; border: 2px solid var(--color-accent); }
+.note { position: absolute; left: var(--space-sm); top: var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); pointer-events: none; }
 
 /* 진단 */
-.diag { flex: 0 0 270px; border-left: 1px solid var(--line); padding: 10px 14px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; -webkit-user-select: text; user-select: text; }
-.diag h2 { font-size: 12px; letter-spacing: 0.1em; color: var(--mint); margin: 0; font-weight: 700; }
-.diag dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12px; }
-.diag dt { color: var(--muted); white-space: nowrap; }
-.diag dd { margin: 0; font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.diag dd.good { color: var(--mint); } .diag dd.bad { color: var(--warn); }
-.diag canvas { width: 100%; height: 64px; background: var(--panel); border: 1px solid var(--line); display: block; }
-.diag .cap { font-size: 11px; color: var(--muted); margin: -4px 0 0; }
-.diag .row { display: flex; gap: 8px; }
-.diag textarea { width: 100%; height: 90px; background: var(--panel); color: var(--text); border: 1px solid var(--line); font: 11px var(--font-mono); }
+.diag { flex: 0 0 288px; border-left: var(--rule-hair) solid var(--color-rule); padding: var(--space-md); overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-sm); font-size: var(--text-xs); -webkit-user-select: text; user-select: text; }
+.diag h2 { max-width: none; font-size: var(--text-sm); line-height: 1.4; letter-spacing: 0; }
+.diag h2 ~ h2 { margin-top: var(--space-md); }
+.diag dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2xs) var(--space-sm); }
+.diag dt { color: var(--color-muted); white-space: nowrap; }
+.diag dd { margin: 0; font-family: var(--font-mono); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.diag dd.good { color: var(--color-accent); } .diag dd.bad { color: var(--color-error); }
+.diag canvas { width: 100%; height: 64px; background: var(--color-paper-2); border: var(--rule-hair) solid var(--color-rule); display: block; }
+.diag .cap { color: var(--color-muted); max-width: none; }
+.diag .row { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-xs); }
+.diag textarea { width: 100%; height: 96px; background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-edge); font: 500 var(--text-xs) var(--font-mono); }
 
-/* 시작 */
-.start { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(20,42,41,.88); z-index: 5; }
-.card { max-width: 440px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
-.card h2 { margin: 0; font-size: 20px; text-wrap: balance; }
-.card p { margin: 0; color: var(--muted); line-height: 1.7; }
-.card .go { background: var(--mint); color: var(--bg); border: 0; border-radius: 4px; padding: 12px 18px; font-weight: 700; font-size: 15px; cursor: pointer; }
-.card .skip { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 8px 0; }
-.credits dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; line-height: 1.6; }
+/* 시작과 출처 대화상자 */
+.start { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-md); background: var(--scrim); z-index: var(--z-modal); }
+.card { max-width: 520px; max-height: 100%; overflow-y: auto; background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); padding: var(--space-xl); display: flex; flex-direction: column; gap: var(--space-md); font-size: var(--text-md); }
+.card h2 { max-width: none; font-size: var(--text-xl); line-height: 1.25; letter-spacing: var(--tracking-display); }
+.card p { color: var(--color-muted); line-height: 1.65; max-width: none; }
+.card .skip { background: none; border: 0; min-height: var(--control-lg); color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; cursor: pointer; padding: 0; }
+.card .skip:hover { color: var(--color-accent); }
+.card .skip:active { color: var(--mint-hi); }
+.credits { max-width: 640px; font-size: var(--text-sm); }
+.credits dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-sm) var(--space-md); line-height: 1.6; }
 .credits dt { font-weight: 700; white-space: nowrap; }
-.credits dd { margin: 0; color: var(--muted); }
-.credits a { color: var(--mint); }
-.card .row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.credits dd { margin: 0; color: var(--color-muted); }
+.credits a { color: var(--color-accent); }
+.card .row { display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap; padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
 
 @media (max-width: 820px) {
-  .diag { position: absolute; right: 0; top: 0; bottom: 0; background: var(--bg); z-index: 3; }
+  .diag { position: absolute; right: 0; top: 0; bottom: 0; background: var(--color-paper); z-index: var(--z-raised); }
   .body { position: relative; }
-  .wk { font-size: 10px; } .bk { font-size: 0; }
+  .bk { font-size: 0; }
+  .card { padding: var(--space-lg); }
+  .right { margin-left: 0; }
+  .controls { flex-wrap: nowrap; overflow-x: auto; }
+  .controls > * { flex-shrink: 0; }
 }
 </style>
 </head>
 <body>
 <header class="top">
-  <h1 class="logo"><a href="index.html" style="color:inherit;text-decoration:none" title="메인으로">INKWAVE</a></h1>
+  <h1 class="logo wordmark"><a href="index.html" title="메인으로">INKWAVE</a></h1>
   <nav class="modes" id="modes" aria-label="연주 모드">
-    <button type="button" id="mode-stylo" data-v="stylo" aria-pressed="true">STYLO</button>
-    <button type="button" id="mode-ribbon" data-v="ribbon" aria-pressed="false">RIBBON</button>
-    <button type="button" id="mode-draw" disabled>DRAW<small>v0.2</small></button>
+    <button type="button" id="mode-stylo" data-v="stylo" aria-pressed="true">Stylo</button>
+    <button type="button" id="mode-ribbon" data-v="ribbon" aria-pressed="false">Ribbon</button>
+    <button type="button" id="mode-draw" disabled>Draw<small>v0.2</small></button>
   </nav>
   <span id="status"></span>
   <div class="right">
-    <button type="button" class="chip" id="audioBtn">AUDIO OFF</button>
-    <button type="button" class="chip" id="diagBtn" aria-pressed="true">진단</button>
-    <button type="button" class="chip" id="creditBtn" aria-haspopup="dialog">CREDIT</button>
-    <button type="button" class="chip" id="panic">PANIC ■ STOP</button>
+    <button type="button" class="chip btn" id="audioBtn">Audio off</button>
+    <button type="button" class="chip btn" id="diagBtn" aria-pressed="true">진단</button>
+    <button type="button" class="chip btn" id="creditBtn" aria-haspopup="dialog">Credit</button>
+    <button type="button" class="chip btn btn--warn" id="panic"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>Panic stop</button>
   </div>
 </header>
 
 <div class="controls">
-  <div class="ctl"><span class="lbl" id="lSamp">INSTRUMENT</span>
+  <div class="ctl"><span class="lbl" id="lSamp">Instrument</span>
     <div class="seg" id="samp" role="group" aria-labelledby="lSamp">
-      <button type="button" id="samp-synth" data-v="" aria-pressed="true">SYNTH</button>
-      <button type="button" id="samp-harm" data-v="harmonica" aria-pressed="false" disabled>HARMONICA</button>
-      <button type="button" id="samp-sax" data-v="saxophone" aria-pressed="false" disabled>SAX</button>
-      <button type="button" id="samp-flute" data-v="flute" aria-pressed="false" disabled>FLUTE</button>
-      <button type="button" id="samp-guitar" data-v="guitar" aria-pressed="false" disabled>GUITAR</button>
-      <button type="button" id="samp-piano" data-v="piano" aria-pressed="false" disabled>PIANO</button>
+      <button type="button" id="samp-synth" data-v="" aria-pressed="true">Synth</button>
+      <button type="button" id="samp-harm" data-v="harmonica" aria-pressed="false" disabled>Harmonica</button>
+      <button type="button" id="samp-sax" data-v="saxophone" aria-pressed="false" disabled>Sax</button>
+      <button type="button" id="samp-flute" data-v="flute" aria-pressed="false" disabled>Flute</button>
+      <button type="button" id="samp-guitar" data-v="guitar" aria-pressed="false" disabled>Guitar</button>
+      <button type="button" id="samp-piano" data-v="piano" aria-pressed="false" disabled>Piano</button>
     </div>
     <span class="lbl" id="sampState" aria-live="polite"></span>
-    <button type="button" class="chip" id="sampRetry" hidden>다시 불러오기</button>
+    <button type="button" class="chip btn" id="sampRetry" hidden>다시 불러오기</button>
   </div>
-  <div class="ctl"><span class="lbl" id="lWave">WAVE</span>
+  <div class="ctl"><span class="lbl" id="lWave">Wave</span>
     <div class="seg" id="wave" role="group" aria-labelledby="lWave">
-      <button type="button" id="wave-sine" data-v="sine" aria-pressed="false">SINE</button>
-      <button type="button" id="wave-tri" data-v="triangle" aria-pressed="true">TRI</button>
-      <button type="button" id="wave-sq" data-v="square" aria-pressed="false">SQUARE</button>
-      <button type="button" id="wave-saw" data-v="sawtooth" aria-pressed="false">SAW</button>
-      <button type="button" id="wave-harm" data-v="harmonica" aria-pressed="false">HARMONICA</button>
-      <button type="button" id="wave-sax" data-v="sax" aria-pressed="false">SAX</button>
+      <button type="button" id="wave-sine" data-v="sine" aria-pressed="false">Sine</button>
+      <button type="button" id="wave-tri" data-v="triangle" aria-pressed="true">Tri</button>
+      <button type="button" id="wave-sq" data-v="square" aria-pressed="false">Square</button>
+      <button type="button" id="wave-saw" data-v="sawtooth" aria-pressed="false">Saw</button>
+      <button type="button" id="wave-harm" data-v="harmonica" aria-pressed="false">Harmonica</button>
+      <button type="button" id="wave-sax" data-v="sax" aria-pressed="false">Sax</button>
     </div>
   </div>
-  <div class="ctl"><label class="lbl" for="root">KEY</label><select id="root"></select>
-    <label class="lbl" for="scale">SCALE</label>
+  <div class="ctl"><label class="lbl" for="root">Key</label><select id="root"></select>
+    <label class="lbl" for="scale">Scale</label>
     <select id="scale">
-      <option value="minor">MINOR</option><option value="major">MAJOR</option>
-      <option value="pmin">MINOR PENTA</option><option value="pmaj">MAJOR PENTA</option>
-      <option value="chroma">CHROMATIC</option>
+      <option value="minor">Minor</option><option value="major">Major</option>
+      <option value="pmin">Minor penta</option><option value="pmaj">Major penta</option>
+      <option value="chroma">Chromatic</option>
     </select>
   </div>
-  <div class="ctl"><span class="lbl">OCT</span>
+  <div class="ctl"><span class="lbl">Oct</span>
     <button type="button" class="step" id="octDown" aria-label="옥타브 내리기">−</button>
     <span id="octVal">3</span>
     <button type="button" class="step" id="octUp" aria-label="옥타브 올리기">+</button>
   </div>
-  <div class="ctl"><span class="lbl" id="lCurve">CURVE</span>
+  <div class="ctl"><span class="lbl" id="lCurve">Curve</span>
     <div class="seg" id="curve" role="group" aria-labelledby="lCurve">
-      <button type="button" id="curve-soft" data-v="0.5" aria-pressed="false">SOFT</button>
-      <button type="button" id="curve-lin" data-v="1" aria-pressed="true">LINEAR</button>
-      <button type="button" id="curve-hard" data-v="2" aria-pressed="false">HARD</button>
+      <button type="button" id="curve-soft" data-v="0.5" aria-pressed="false">Soft</button>
+      <button type="button" id="curve-lin" data-v="1" aria-pressed="true">Linear</button>
+      <button type="button" id="curve-hard" data-v="2" aria-pressed="false">Hard</button>
     </div>
   </div>
-  <label class="chk" for="glide"><input type="checkbox" id="glide" checked> GLIDE</label>
-  <label class="chk" for="snap"><input type="checkbox" id="snap"> RIBBON 스케일 맞춤</label>
+  <label class="chk" for="glide"><input type="checkbox" id="glide" checked> Glide</label>
+  <label class="chk" for="snap"><input type="checkbox" id="snap"> Ribbon 스케일 맞춤</label>
   <label class="chk" for="tiltVib"><input type="checkbox" id="tiltVib"> 기울기 비브라토</label>
   <label class="chk" for="touch"><input type="checkbox" id="touch"> 터치 연주 허용</label>
-  <div class="ctl"><label class="lbl" for="vol">MASTER</label><input type="range" id="vol" min="0" max="100" value="50"></div>
+  <div class="ctl"><label class="lbl" for="vol">Master</label><input type="range" id="vol" min="0" max="100" value="50"></div>
 </div>
 
 <div class="body">
   <div class="stage">
-    <div class="scope"><canvas id="scope"></canvas></div>
+    <div class="scope"><canvas id="scope" aria-hidden="true"></canvas></div>
     <div class="read">
-      <span><span class="k">NOTE</span><span class="v" id="rNote">—</span></span>
-      <span><span class="k">PRESSURE</span><span class="v" id="rPress">0%</span><span class="pbar"><i id="rBar"></i></span></span>
-      <span><span class="k">TILT</span><span class="v" id="rTilt">— / —</span></span>
-      <span><span class="k">INPUT</span><span class="v" id="rIn">대기</span></span>
+      <span><span class="k">Note</span><span class="v" id="rNote">-</span></span>
+      <span><span class="k">Pressure</span><span class="v" id="rPress">0%</span><span class="pbar"><i id="rBar"></i></span></span>
+      <span><span class="k">Tilt</span><span class="v" id="rTilt">- / -</span></span>
+      <span><span class="k">Input</span><span class="v" id="rIn">대기</span></span>
     </div>
     <main class="pad" id="pad">
       <div class="kb" id="kb"></div>
@@ -235,13 +241,13 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   <aside class="diag" id="diag" aria-label="입력 진단">
     <h2>입력 진단</h2>
     <canvas id="hist" aria-label="최근 6초 필압 그래프"></canvas>
-    <p class="cap">최근 6초 · 밝은 선은 원본 필압, 흐린 선은 커브 적용 후</p>
+    <p class="cap">최근 6초. 밝은 선은 원본 필압, 흐린 선은 커브 적용 후</p>
     <dl id="dPen"></dl>
     <h2>오디오</h2>
     <dl id="dAud"></dl>
     <div class="row">
-      <button type="button" class="chip" id="dReset">측정 초기화</button>
-      <button type="button" class="chip" id="dCopy">결과 복사</button>
+      <button type="button" class="chip btn" id="dReset">측정 초기화</button>
+      <button type="button" class="chip btn" id="dCopy">결과 복사</button>
     </div>
     <textarea id="dText" readonly hidden aria-label="진단 결과 텍스트"></textarea>
   </aside>
@@ -250,7 +256,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 <div class="start" id="credit" role="dialog" aria-modal="true" aria-labelledby="creditTitle" hidden>
   <div class="card credits">
     <h2 id="creditTitle">샘플 출처</h2>
-    <p>SYNTH를 뺀 악기는 아래 녹음을 사용합니다. 모두 음의 시작점에 맞춰 자르고 음량을 맞춘 뒤 모노 FLAC으로 다시 인코딩했습니다. 하모니카·색소폰·플루트는 반복 구간을 이어 붙였고, 기타·피아노는 길이를 5~6초로 줄였습니다.</p>
+    <p>Synth를 뺀 악기는 아래 녹음을 사용합니다. 모두 음의 시작점에 맞춰 자르고 음량을 맞춘 뒤 모노 FLAC으로 다시 인코딩했습니다. 하모니카·색소폰·플루트는 반복 구간을 이어 붙였고, 기타·피아노는 길이를 5~6초로 줄였습니다.</p>
     <dl>
       <dt>하모니카</dt>
       <dd>Hohner Special 20 (C) 녹음, <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">Versilian Community Sample Library (VCSL)</a>, Versilian Studios.
@@ -259,25 +265,25 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       <dd>녹음 <a href="https://www.karoryfer.com/karoryfer-samples" target="_blank" rel="noopener">Karoryfer Samples</a>,
         <a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank" rel="noopener">tonejs-instruments</a> (Nicholaus P. Brosowsky) 수록본.
         라이선스 <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. 원본을 위와 같이 수정했습니다.</dd>
-      <dt>플루트 · 피아노</dt>
+      <dt>플루트, 피아노</dt>
       <dd>녹음 <a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2 Community Edition</a> (Versilian Studios),
         tonejs-instruments 수록본. 라이선스 CC BY 3.0. 원본을 수정했습니다.</dd>
       <dt>어쿠스틱 기타</dt>
       <dd>녹음 <a href="https://theremin.music.uiowa.edu/" target="_blank" rel="noopener">University of Iowa Electronic Music Studios</a>,
         tonejs-instruments 수록본. 라이선스 CC BY 3.0. 원본을 수정했습니다.</dd>
     </dl>
-    <p>WAVE 음색(SINE, TRI, SQUARE, SAW, HARMONICA, SAX)은 녹음 없이 브라우저에서 합성한 소리입니다.</p>
-    <div class="row"><button type="button" class="go" id="creditClose">닫기</button></div>
+    <p>Wave 음색(Sine, Tri, Square, Saw, Harmonica, Sax)은 녹음 없이 브라우저에서 합성한 소리입니다.</p>
+    <div class="row"><button type="button" class="go btn btn--primary" id="creditClose">닫기</button></div>
   </div>
 </div>
 
 <div class="start" id="start">
   <div class="card">
     <h2>펜을 대면 소리가 나고, 떼면 멈춥니다</h2>
-    <p>누르는 힘이 음량과 밝기를 바꿉니다. STYLO는 건반을 짚고, RIBBON은 음 사이를 긋습니다. 손바닥이 닿아도 소리가 나지 않도록 터치는 기본으로 꺼 두었습니다.</p>
+    <p>누르는 힘이 음량과 밝기를 바꿉니다. Stylo는 건반을 짚고, Ribbon은 음 사이를 긋습니다. 손바닥이 닿아도 소리가 나지 않도록 터치는 기본으로 꺼 두었습니다.</p>
     <p id="startNote">마우스와 터치는 필압이 없어 고정 음량으로 연주됩니다.</p>
     <div class="row">
-      <button type="button" class="go" id="startBtn">오디오 켜고 시작</button>
+      <button type="button" class="go btn btn--primary" id="startBtn">오디오 켜고 시작</button>
       <button type="button" class="skip" id="skipBtn">소리 없이 입력 진단만 보기</button>
     </div>
   </div>
@@ -289,8 +295,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   var $ = function (id) { return document.getElementById(id); };
   var NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
   var SCALES = { minor: [0,2,3,5,7,8,10], major: [0,2,4,5,7,9,11], pmin: [0,3,5,7,10], pmaj: [0,2,4,7,9], chroma: [0,1,2,3,4,5,6,7,8,9,10,11] };
-  var SCALE_LABEL = { minor: 'MINOR', major: 'MAJOR', pmin: 'MINOR PENTA', pmaj: 'MAJOR PENTA', chroma: 'CHROMATIC' };
-  var WAVE_LABEL = { sine: 'SINE', triangle: 'TRI', square: 'SQUARE', sawtooth: 'SAW', harmonica: 'HARMONICA', sax: 'SAX' };
+  var SCALE_LABEL = { minor: 'minor', major: 'major', pmin: 'minor penta', pmaj: 'major penta', chroma: 'chromatic' };
+  var WAVE_LABEL = { sine: 'Sine', triangle: 'Tri', square: 'Square', sawtooth: 'Saw', harmonica: 'Harmonica', sax: 'Sax' };
   // 합성 관악기 음색. harm: 배음 진폭, osc2/det2: 두 번째 리드와 어긋남(센트), pk: 포먼트 [Hz, Q, dB],
   // noise/nbp: 숨소리 양과 중심 주파수, bend: 세게 불 때 음이 처지는 양(센트), scoop: 음 시작 때 아래에서 올라오는 양(센트)
   function harmAmps(fn) { var a = []; for (var n = 1; n <= 28; n++) a.push(fn(n)); return a; }
@@ -304,20 +310,20 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   // 녹음 샘플 음색. m: 녹음의 실제 음높이(MIDI), ls/le: 끊김 없이 반복되는 구간(초). 사이 음은 재생 속도로 만든다.
   // cut: 필압에 따른 필터 범위 [바닥 Hz, 폭 Hz]. 원음을 살리려고 합성음보다 훨씬 덜 깎는다. rel: 릴리즈 시간 상수(초).
   var SAMPLES = {
-    harmonica: { dir: 'samples/harmonica/', label: 'HARMONICA', btn: 'samp-harm', state: '', done: 0,
+    harmonica: { dir: 'samples/harmonica/', label: 'Harmonica', btn: 'samp-harm', state: '', done: 0,
                  tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 3, cut: [3000, 13000], rel: 0.05 },
                  notes: [{f: "C4", m: 60.036, ls: 0.34998, le: 4.34426}, {f: "E4", m: 64.0, ls: 0.34998, le: 4.27855}, {f: "C5", m: 72.017, ls: 0.34998, le: 4.35206}, {f: "E5", m: 75.993, ls: 0.34998, le: 4.34701}, {f: "G5", m: 79.006, ls: 0.34998, le: 4.01712}, {f: "C6", m: 84.001, ls: 0.34998, le: 4.2583}, {f: "E6", m: 87.992, ls: 0.34998, le: 3.51254}, {f: "G6", m: 91.039, ls: 0.34998, le: 4.10463}, {f: "C7", m: 96.016, ls: 0.34998, le: 2.57261}] },
-    saxophone: { dir: 'samples/saxophone/', label: 'SAX', btn: 'samp-sax', state: '', done: 0,
+    saxophone: { dir: 'samples/saxophone/', label: 'Sax', btn: 'samp-sax', state: '', done: 0,
                  tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 3, cut: [3000, 13000], rel: 0.05 },
                  notes: [{f: "D3", m: 49.994, ls: 0.34998, le: 4.3615}, {f: "Ds3", m: 51.001, ls: 0.34998, le: 4.3483}, {f: "E3", m: 52.004, ls: 0.34998, le: 4.3607}, {f: "F3", m: 53.007, ls: 0.34998, le: 4.34755}, {f: "Fs3", m: 54.006, ls: 0.34998, le: 4.35533}, {f: "G3", m: 55.003, ls: 0.34998, le: 4.35524}, {f: "Gs3", m: 56.002, ls: 0.34998, le: 4.35209}, {f: "As3", m: 57.999, ls: 0.34998, le: 4.34862}, {f: "B3", m: 58.998, ls: 0.34998, le: 4.34293}, {f: "C4", m: 60.002, ls: 0.34998, le: 4.34444}, {f: "Cs4", m: 61.003, ls: 0.34998, le: 4.34379}, {f: "D4", m: 62.005, ls: 0.34998, le: 4.34463}, {f: "Ds4", m: 63.003, ls: 0.34998, le: 4.3458}, {f: "E4", m: 64.008, ls: 0.34998, le: 4.34837}, {f: "F4", m: 65.005, ls: 0.34998, le: 4.35009}, {f: "Fs4", m: 66.001, ls: 0.34998, le: 4.35295}, {f: "G4", m: 67.033, ls: 0.34998, le: 4.35306}, {f: "Gs4", m: 67.99, ls: 0.34998, le: 4.34701}, {f: "A4", m: 68.993, ls: 0.34998, le: 4.3527}, {f: "As4", m: 69.992, ls: 0.34998, le: 4.34732}, {f: "B4", m: 70.989, ls: 0.34998, le: 4.3515}, {f: "C5", m: 72.005, ls: 0.34998, le: 4.34655}, {f: "Cs5", m: 72.995, ls: 0.34998, le: 4.35109}, {f: "D5", m: 74.008, ls: 0.34998, le: 4.34766}, {f: "Ds5", m: 74.998, ls: 0.34998, le: 4.35215}, {f: "E5", m: 76.007, ls: 0.34998, le: 4.3483}, {f: "F5", m: 77.009, ls: 0.34998, le: 4.35206}, {f: "Fs5", m: 77.99, ls: 0.34998, le: 4.35063}, {f: "G5", m: 79.003, ls: 0.34998, le: 4.34878}, {f: "Gs5", m: 79.998, ls: 0.34998, le: 4.35193}, {f: "A5", m: 80.989, ls: 0.34998, le: 4.35113}] },
-    flute:     { dir: 'samples/flute/', label: 'FLUTE', btn: 'samp-flute', state: '', done: 0,
+    flute:     { dir: 'samples/flute/', label: 'Flute', btn: 'samp-flute', state: '', done: 0,
                  tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 3, cut: [3000, 13000], rel: 0.05 },
                  notes: [{f: "C4", m: 60, ls: 0.8, le: 4.73828}, {f: "E4", m: 64, ls: 0.8, le: 4.28701}, {f: "A4", m: 69, ls: 0.8, le: 4.40467}, {f: "C5", m: 72, ls: 0.8, le: 4.21537}, {f: "E5", m: 76, ls: 0.8, le: 4.6081}, {f: "A5", m: 81, ls: 0.8, le: 4.23327}, {f: "C6", m: 84, ls: 0.8, le: 4.24762}, {f: "E6", m: 88, ls: 0.8, le: 4.63057}, {f: "A6", m: 93, ls: 0.8, le: 4.28866}, {f: "C7", m: 96, ls: 0.8, le: 3.7371}] },
     // struck: 치거나 뜯는 악기. 반복 없이 한 번 울리고, 닿는 순간의 필압이 세기가 된다.
-    guitar:    { dir: 'samples/guitar/', label: 'GUITAR', btn: 'samp-guitar', state: '', done: 0, struck: true,
+    guitar:    { dir: 'samples/guitar/', label: 'Guitar', btn: 'samp-guitar', state: '', done: 0, struck: true,
                  tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 3, cut: [2500, 13500], rel: 0.06 },
                  notes: [{f: "D2", m: 38}, {f: "E2", m: 40}, {f: "Fs2", m: 42}, {f: "Gs2", m: 44}, {f: "As2", m: 46}, {f: "C3", m: 48}, {f: "D3", m: 50}, {f: "E3", m: 52}, {f: "Fs3", m: 54}, {f: "Gs3", m: 56}, {f: "As3", m: 58}, {f: "C4", m: 60}, {f: "D4", m: 62}, {f: "E4", m: 64}, {f: "Fs4", m: 66}, {f: "Gs4", m: 68}, {f: "As4", m: 70}, {f: "C5", m: 72}, {f: "D5", m: 74}] },
-    piano:     { dir: 'samples/piano/', label: 'PIANO', btn: 'samp-piano', state: '', done: 0, struck: true,
+    piano:     { dir: 'samples/piano/', label: 'Piano', btn: 'samp-piano', state: '', done: 0, struck: true,
                  tone: { osc2: 0, det2: 0, pk: PLAIN.pk, noise: 0, nbp: 2000, bend: 0, scoop: 0, bright: 1, level: 3, cut: [2500, 13500], rel: 0.05 },
                  notes: [{f: "C1", m: 24}, {f: "Ds1", m: 27}, {f: "Fs1", m: 30}, {f: "A1", m: 33}, {f: "C2", m: 36}, {f: "Ds2", m: 39}, {f: "Fs2", m: 42}, {f: "A2", m: 45}, {f: "C3", m: 48}, {f: "Ds3", m: 51}, {f: "Fs3", m: 54}, {f: "A3", m: 57}, {f: "C4", m: 60}, {f: "Ds4", m: 63}, {f: "Fs4", m: 66}, {f: "A4", m: 69}, {f: "C5", m: 72}, {f: "Ds5", m: 75}, {f: "Fs5", m: 78}, {f: "A5", m: 81}, {f: "C6", m: 84}, {f: "Ds6", m: 87}, {f: "Fs6", m: 90}, {f: "A6", m: 93}, {f: "C7", m: 96}] }
   };
@@ -495,16 +501,16 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   /* ================= 진단 통계 ================= */
   var st, hist = [];
   function resetStats() {
-    st = { type: '—', id: '—', buttons: 0, blocked: false, p: 0, pMin: null, pMax: null, uniq: new Set(), penN: 0,
+    st = { type: '-', id: '-', buttons: 0, blocked: false, p: 0, pMin: null, pMax: null, uniq: new Set(), penN: 0,
            tx: 0, ty: 0, txMin: 0, txMax: 0, tyMin: 0, tyMax: 0, tiltSeen: false,
-           lastT: 0, dt: 0, dtSum: 0, dtN: 0, dtMax: 0, evN: 0, sampN: 0, stop: '—' };
+           lastT: 0, dt: 0, dtSum: 0, dtN: 0, dtMax: 0, evN: 0, sampN: 0, stop: '-' };
     hist = [];
   }
   resetStats();
   function penPressureOK() { return st.penN < 40 || st.uniq.size > 1; }
   function tiltOK() { return st.tiltSeen; }
   function sample(ev, contact) {
-    st.type = ev.pointerType || '—'; st.id = ev.pointerId; st.buttons = ev.buttons;
+    st.type = ev.pointerType || '-'; st.id = ev.pointerId; st.buttons = ev.buttons;
     st.p = ev.pressure; st.tx = ev.tiltX || 0; st.ty = ev.tiltY || 0;
     if (st.tx || st.ty) st.tiltSeen = true;
     st.txMin = Math.min(st.txMin, st.tx); st.txMax = Math.max(st.txMax, st.tx);
@@ -647,19 +653,19 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       if (isIn && i < 24) { var sp = document.createElement('span'); sp.textContent = NAMES[m % 12]; el.appendChild(sp); }
       rb.appendChild(el);
     }
-    var a1 = document.createElement('div'); a1.className = 'ax'; a1.style.top = '10px'; a1.textContent = '밝게 ↑'; rb.appendChild(a1);
-    var a2 = document.createElement('div'); a2.className = 'ax'; a2.style.bottom = '30px'; a2.textContent = '어둡게 ↓'; rb.appendChild(a2);
-    var nt = document.createElement('div'); nt.className = 'note'; nt.textContent = '가로: 연속 음높이 · 세로: 필터 밝기'; rb.appendChild(nt);
+    var a1 = document.createElement('div'); a1.className = 'ax'; a1.style.top = '12px'; a1.textContent = '밝게 ↑'; rb.appendChild(a1);
+    var a2 = document.createElement('div'); a2.className = 'ax'; a2.style.bottom = '32px'; a2.textContent = '어둡게 ↓'; rb.appendChild(a2);
+    var nt = document.createElement('div'); nt.className = 'note'; nt.textContent = '가로: 연속 음높이, 세로: 필터 밝기'; rb.appendChild(nt);
     cursorEl = document.createElement('div'); cursorEl.className = 'cursor'; cursorEl.hidden = true; rb.appendChild(cursorEl);
     kb.hidden = S.mode !== 'stylo'; rb.hidden = S.mode !== 'ribbon';
     $('octVal').textContent = S.oct;
-    $('status').textContent = (S.samp ? SAMPLES[S.samp].label + ' SAMPLE' : WAVE_LABEL[S.wave]) + ' • ' + NAMES[S.root] + ' ' + SCALE_LABEL[S.scale] + ' • OCT ' + S.oct;
+    $('status').textContent = (S.samp ? SAMPLES[S.samp].label + ' sample' : WAVE_LABEL[S.wave]) + ', ' + NAMES[S.root] + ' ' + SCALE_LABEL[S.scale] + ', oct ' + S.oct;
     litKey = null; hovKey = null;
   }
   function paintAudio() {
     var b = $('audioBtn'), on = Synth.running();
     b.classList.toggle('on', on);
-    b.textContent = on ? 'AUDIO ON' : 'AUDIO OFF';
+    b.textContent = on ? 'Audio on' : 'Audio off';
   }
 
   var scope = $('scope'), sg = scope.getContext('2d'), hc = $('hist'), hg = hc.getContext('2d'), wave = new Float32Array(2048);
@@ -705,7 +711,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       hg.stroke();
     });
   }
-  function fmt(v, d) { return v == null ? '—' : v.toFixed(d == null ? 3 : d); }
+  function fmt(v, d) { return v == null ? '-' : v.toFixed(d == null ? 3 : d); }
   function sgn(v) { return (v >= 0 ? '+' : '−') + ('0' + Math.abs(Math.round(v))).slice(-2); }
   function penRows() {
     var verdict = '측정 대기', cls = '';
@@ -713,7 +719,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       if (st.uniq.size <= 1) { verdict = '미지원 · 고정 음량'; cls = 'bad'; }
       else if (st.uniq.size < 16) { verdict = '낮은 분해능'; cls = 'bad'; }
       else { verdict = '유효'; cls = 'good'; }
-    } else if (st.type !== 'pen' && st.type !== '—') verdict = '펜 아님 · 고정 음량';
+    } else if (st.type !== 'pen' && st.type !== '-') verdict = '펜 아님, 고정 음량';
     var tiltV = st.penN < 40 ? '측정 대기' : (st.tiltSeen ? '유효' : '미지원 (항상 0)');
     return [
       ['입력 타입', st.type + (st.blocked ? ' (차단됨)' : '')],
@@ -727,9 +733,9 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       ['기울기 범위 Y', sgn(st.tyMin) + ' ~ ' + sgn(st.tyMax)],
       ['기울기 판정', tiltV, st.penN >= 40 ? (st.tiltSeen ? 'good' : 'bad') : ''],
       ['이벤트 간격 최근', fmt(st.dt, 1) + ' ms'],
-      ['이벤트 간격 평균', (st.dtN ? fmt(st.dtSum / st.dtN, 1) : '—') + ' ms'],
+      ['이벤트 간격 평균', (st.dtN ? fmt(st.dtSum / st.dtN, 1) : '-') + ' ms'],
       ['이벤트 간격 최대', fmt(st.dtMax, 1) + ' ms'],
-      ['이벤트당 샘플', st.evN ? fmt(st.sampN / st.evN, 2) : '—'],
+      ['이벤트당 샘플', st.evN ? fmt(st.sampN / st.evN, 2) : '-'],
       ['마지막 음 종료', st.stop]
     ];
   }
@@ -737,8 +743,8 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     var c = Synth.ctx;
     return [
       ['상태', c ? c.state : '미시작'],
-      ['sampleRate', c ? c.sampleRate + ' Hz' : '—'],
-      ['baseLatency', c && c.baseLatency != null ? fmt(c.baseLatency * 1000, 1) + ' ms' : '—'],
+      ['sampleRate', c ? c.sampleRate + ' Hz' : '-'],
+      ['baseLatency', c && c.baseLatency != null ? fmt(c.baseLatency * 1000, 1) + ' ms' : '-'],
       ['outputLatency', c && c.outputLatency ? fmt(c.outputLatency * 1000, 1) + ' ms' : '미제공'],
       ['화면', window.innerWidth + '×' + window.innerHeight + ' @' + (window.devicePixelRatio || 1).toFixed(2)]
     ];
@@ -778,11 +784,11 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
       }
     }
     // 수치
-    $('rNote').textContent = m != null ? noteName(m) : (hm != null ? '(' + noteName(hm) + ')' : '—');
+    $('rNote').textContent = m != null ? noteName(m) : (hm != null ? '(' + noteName(hm) + ')' : '-');
     var pct = act ? Math.round(cur.q * 100) : 0;
     $('rPress').textContent = pct + '%' + (act && cur.fixed ? ' 고정' : '');
     $('rBar').style.width = pct + '%';
-    $('rTilt').textContent = st.type === 'pen' && tiltOK() ? sgn(st.tx) + ' / ' + sgn(st.ty) : '— / —';
+    $('rTilt').textContent = st.type === 'pen' && tiltOK() ? sgn(st.tx) + ' / ' + sgn(st.ty) : '- / -';
     $('rIn').textContent = act ? ({ pen: '펜', mouse: '마우스', touch: '터치' }[act.type] || act.type) : (st.blocked ? '터치 차단됨' : '대기');
     if (!$('diag').hidden) {
       drawHist();
@@ -862,7 +868,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     S.vol = e.target.value / 100;
     if (Synth.master) Synth.master.gain.setTargetAtTime(S.vol * 2, Synth.ctx.currentTime, 0.02);
   });
-  $('panic').addEventListener('click', function () { stop('PANIC'); Synth.panic(); });
+  $('panic').addEventListener('click', function () { stop('Panic'); Synth.panic(); });
   $('diagBtn').addEventListener('click', function () {
     var d = $('diag'); d.hidden = !d.hidden;
     $('diagBtn').setAttribute('aria-pressed', d.hidden ? 'false' : 'true');
@@ -888,7 +894,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     return true;
   }
   $('audioBtn').addEventListener('click', function () {
-    if (Synth.running()) { stop('AUDIO OFF'); Synth.ctx.suspend().then(paintAudio); }
+    if (Synth.running()) { stop('Audio off'); Synth.ctx.suspend().then(paintAudio); }
     else startAudio();
   });
   $('startBtn').addEventListener('click', function () {
@@ -897,7 +903,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   });
   var creditEl = $('credit');
   function closeCredit() { creditEl.hidden = true; $('creditBtn').focus(); }
-  $('creditBtn').addEventListener('click', function () { if (act) stop('CREDIT 열림'); creditEl.hidden = false; $('creditClose').focus(); });
+  $('creditBtn').addEventListener('click', function () { if (act) stop('Credit 열림'); creditEl.hidden = false; $('creditClose').focus(); });
   $('creditClose').addEventListener('click', closeCredit);
   creditEl.addEventListener('click', function (e) { if (e.target === creditEl) closeCredit(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !creditEl.hidden) closeCredit(); });

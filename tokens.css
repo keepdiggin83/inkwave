@@ -1,0 +1,51 @@
+/* INKWAVE 공용 토큰. 네 페이지가 모두 이 파일을 읽는다.
+   --bg, --panel, --line, --text, --muted, --mint, --warn, --font-mono 는 캔버스 스크립트가 이름으로 읽으므로 이름을 바꾸지 않는다. */
+:root {
+  color-scheme: dark;
+
+  /* 청록 팔레트 */
+  --bg: #142a29; --panel: #1a3433; --panel-2: #21403e;
+  --line: #2f4d4a; --edge: #5f8a82;
+  --text: #e6f2ec; --muted: #8fb0a6;
+  --mint: #8de3c1; --mint-hi: #a9efd3; --warn: #f08a6c;
+  --scrim: rgba(20, 42, 41, 0.88);
+  --shade: rgba(10, 24, 23, 0.5);
+
+  /* 건반과 리본 */
+  --key-white: #d6e3dc; --key-ink: #1c3331; --key-black: #33504b;
+  --key-out: #7b918c; --key-out-ink: #0f201f; --key-black-out: #1f3634; --grid-in: #47706a;
+
+  /* SLING 블록 재질 */
+  --paper-fill: #dfe9e3; --paper-edge: #a9bdb4;
+  --wood-fill: #c79a63; --wood-edge: #8e6a3f;
+  --stone-fill: #7f9a96; --stone-edge: #55706c;
+  --eraser-edge: #a8543c; --eraser-band: #3d6f8f; --sling-band: #5a8f80;
+
+  /* 역할 이름 */
+  --color-paper: var(--bg); --color-paper-2: var(--panel); --color-paper-3: var(--panel-2);
+  --color-ink: var(--text); --color-ink-2: var(--key-white); --color-muted: var(--muted);
+  --color-rule: var(--line); --color-edge: var(--edge);
+  --color-accent: var(--mint); --color-accent-ink: var(--bg); --color-focus: var(--mint);
+  --color-error: var(--warn); --color-success: var(--mint);
+
+  /* 글자 */
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-outlier: var(--font-mono);
+  --display-weight: 700; --tracking-display: -0.02em; --tracking-wordmark: 0.32em;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --text-figure: 3.5rem;
+
+  /* 간격, 모양, 움직임 */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px;
+  --control: 40px; --control-lg: 48px;
+  --radius-control: 8px; --radius-card: 12px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+}
+@media (max-width: 60rem) { :root { --gutter: 24px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; --gap-columns: 16px; } }

@@ -4,93 +4,86 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>INKWAVE SLING</title>
+<meta name="description" content="필압으로 당기는 새총 게임. 잉크 방울을 쏘아 블록 탑을 무너뜨리고 지우개를 모두 없애면 통과합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-/* 화면 전체가 게임 캔버스. 색은 INKWAVE 본편(synth.html)의 청록 테마를 그대로 쓴다. */
-:root {
-  color-scheme: dark;
-  --bg: #142a29;
-  --panel: #1a3433;
-  --line: #2f4d4a;
-  --text: #e6f2ec;
-  --muted: #8fb0a6;
-  --mint: #8de3c1;
-  --warn: #f08a6c;
-  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-}
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; overflow: hidden; }
-body {
-  background: var(--bg); color: var(--text); font-family: var(--font-body);
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-  overscroll-behavior: none;
-}
+/* Hallmark · shape: app screen · genre: atmospheric · theme: brand · redesign: full
+ * paper: oklch(26% 0.03 190) · accent: oklch(85% 0.1 165) · display: Noto Sans KR · body: Noto Sans KR
+ * nav: kept, stage controls top right · signature: the slingshot and the eraser tower, kept on the canvas · states: ready, playing, clear, fail
+ * axes: dark/sans/mint · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, the physics canvas is the screen and stays; the briefing left the canvas centre for the empty sky above the slingshot */
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* 화면 전체가 게임 캔버스. 색과 컨트롤은 tokens.css, base.css 를 그대로 쓴다. */
+html, body { height: 100%; overflow-y: clip; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 
 .hud { position: fixed; inset: 0; pointer-events: none; }
-.score {
-  position: absolute; top: 18px; left: 0; right: 0; text-align: center;
-  font: 600 40px/1 var(--font-mono); color: var(--text); text-shadow: 0 2px 0 var(--bg);
-}
-.info { position: absolute; top: 20px; left: 64px; font: 400 14px/1.5 var(--font-mono); color: var(--muted); }
-.info b { color: var(--mint); font-weight: 600; }
-.bar { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; pointer-events: auto; }
-.bar a, .bar button, .card button {
-  font: 500 14px/1 var(--font-body); color: var(--muted); background: var(--panel);
-  border: 1px solid var(--line); border-radius: 8px; padding: 11px 14px; text-decoration: none; cursor: pointer;
-}
-.bar button b { color: var(--mint); font-weight: 500; }
-.bar button:disabled { opacity: .4; cursor: default; }
+.score { position: absolute; top: var(--space-md); left: 0; right: 0; text-align: center; font-size: 2.5rem; line-height: 1; color: var(--color-ink); text-shadow: 0 2px 0 var(--color-paper); }
+.info { position: absolute; top: var(--space-md); left: var(--space-2xl); font-size: var(--text-sm); line-height: 1.5; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.info b { color: var(--color-accent); font-weight: 700; }
+.bar { position: absolute; top: var(--space-md); right: var(--space-md); display: flex; gap: var(--space-xs); pointer-events: auto; }
+.bar .btn { background: var(--color-paper-2); }
+.bar .btn:hover { background: var(--color-paper-3); }
 
-.card {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(460px, calc(100% - 120px)); padding: 28px 28px 24px; text-align: center;
-  background: rgba(26, 52, 51, .94); border: 1px solid var(--line); border-radius: 16px; pointer-events: auto;
+.brief {
+  position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
+  width: min(520px, calc(100% - var(--space-xl))); padding: var(--space-lg) var(--space-xl);
+  display: grid; gap: var(--space-sm); justify-items: start; pointer-events: auto;
+  background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card);
 }
-.card h1 { margin: 0 0 6px; font: 600 28px/1.2 var(--font-mono); letter-spacing: .08em; color: var(--mint); }
-.card h1.over { color: var(--warn); }
-.card p { margin: 10px 0 0; font-size: 15px; line-height: 1.65; color: var(--text); }
-.card p.sub { color: var(--muted); font-size: 13px; }
-.card .big { font: 600 56px/1.1 var(--font-mono); margin: 8px 0 0; }
-.card .row { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
-.card button { padding: 14px 22px; font-size: 15px; }
-.card button.main { color: var(--bg); background: var(--mint); border-color: var(--mint); font-weight: 700; }
+.brief h1 { max-width: none; font-size: var(--text-xl); line-height: 1.2; }
+.brief h1.wordmark { font-size: var(--text-lg); font-weight: 500; letter-spacing: var(--tracking-wordmark); }
+.brief h1.over { color: var(--color-error); }
+.brief p { font-size: var(--text-md); line-height: 1.65; text-wrap: pretty; }
+.brief p.sub { color: var(--color-muted); font-size: var(--text-sm); }
+.brief .big { font-size: var(--text-figure); line-height: 1; }
+.brief .row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; width: 100%; padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+.brief .row .btn { min-height: var(--control-lg); padding: 0 var(--space-lg); font-size: var(--text-md); }
+@media (max-width: 48rem) {
+  .info { top: var(--space-2xl); left: var(--space-2xl); }
+  .score { top: var(--space-2xl); }
+  .bar .btn { padding: 0 var(--space-sm); }
+}
+@media (max-width: 40rem) {
+  .brief { padding: var(--space-lg); }
+}
 </style>
 </head>
 <body>
-<canvas id="cv"></canvas>
+<canvas id="cv" role="img" aria-label="SLING 게임 화면. 새총으로 잉크 방울을 쏘아 지우개 탑을 무너뜨립니다."></canvas>
 <div class="hud">
-  <div class="score" id="score">0</div>
+  <div class="score figure" id="score">0</div>
   <div class="info" id="info"></div>
   <div class="bar">
-    <button id="prev" type="button" aria-label="이전 단계">◀</button>
-    <button id="next" type="button" aria-label="다음 단계">▶</button>
-    <button id="retry" type="button">다시</button>
-    <button id="range" type="button">필압 범위 <b id="rangeLabel">보통</b></button>
-    <a href="index.html">메인</a>
+    <button class="btn btn--icon" id="prev" type="button" aria-label="이전 단계"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+    <button class="btn btn--icon" id="next" type="button" aria-label="다음 단계"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+    <button class="btn" id="retry" type="button">다시</button>
+    <button class="btn" id="range" type="button">필압 범위 <b id="rangeLabel">보통</b></button>
+    <a class="btn" href="index.html">메인</a>
   </div>
-  <div class="card" id="ready">
-    <h1>INKWAVE SLING</h1>
+  <div class="brief" id="ready">
+    <h1 class="wordmark">INKWAVE SLING</h1>
     <p>새총 <b>뒤쪽에 펜을 대고 누르는 힘</b>으로 잉크 방울을 당기세요.<br>펜을 댄 방향의 반대로, <b>세게 누를수록 멀리</b> 날아갑니다. 펜을 떼면 발사!</p>
     <p class="sub">날아가는 동안 펜을 꾹 누르면 방울이 부풀어 더 묵직하게 부딪힙니다.<br>지우개를 모두 없애면 통과. 마우스·손가락은 당기는 거리가 힘입니다.</p>
-    <div class="row"><button class="main" id="start" type="button">시작</button></div>
+    <div class="row"><button class="btn btn--primary main" id="start" type="button">시작</button></div>
   </div>
-  <div class="card" id="clear" hidden>
+  <div class="brief" id="clear" hidden>
     <h1>깨끗하게 지웠어요</h1>
-    <div class="big" id="clearScore">0</div>
+    <div class="big figure" id="clearScore">0</div>
     <p class="sub" id="clearBest"></p>
     <div class="row">
-      <button id="clearRetry" type="button">다시</button>
-      <button class="main" id="clearNext" type="button">다음 단계</button>
+      <button class="btn btn--primary main" id="clearNext" type="button">다음 단계</button>
+      <button class="btn" id="clearRetry" type="button">다시</button>
     </div>
   </div>
-  <div class="card" id="fail" hidden>
+  <div class="brief" id="fail" hidden>
     <h1 class="over">잉크가 다 떨어졌어요</h1>
     <p class="sub" id="failText"></p>
-    <div class="row"><button class="main" id="failRetry" type="button">다시 도전</button></div>
+    <div class="row"><button class="btn btn--primary main" id="failRetry" type="button">다시 도전</button></div>
   </div>
 </div>
 
@@ -104,6 +97,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
   var css = getComputedStyle(document.documentElement);
   var C = {}; ['bg', 'panel', 'line', 'text', 'muted', 'mint', 'warn'].forEach(function (k) { C[k] = css.getPropertyValue('--' + k).trim(); });
   var MONO = css.getPropertyValue('--font-mono');
+  var TOK = {}; function tok(k) { return TOK[k] || (TOK[k] = css.getPropertyValue('--' + k).trim()); }
 
   /* ---------- 저장 ---------- */
   function load(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
@@ -129,9 +123,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
   var STEP = 1000 / 60;
 
   var MATS = {
-    p: { name: '종이', hp: 14, density: 0.0006, fill: '#dfe9e3', edge: '#a9bdb4', pts: 50 },
-    w: { name: '나무', hp: 38, density: 0.001, fill: '#c79a63', edge: '#8e6a3f', pts: 100 },
-    s: { name: '돌', hp: 60, density: 0.0022, fill: '#7f9a96', edge: '#55706c', pts: 200 }
+    p: { name: '종이', hp: 14, density: 0.0006, fill: tok('paper-fill'), edge: tok('paper-edge'), pts: 50 },
+    w: { name: '나무', hp: 38, density: 0.001, fill: tok('wood-fill'), edge: tok('wood-edge'), pts: 100 },
+    s: { name: '돌', hp: 60, density: 0.0022, fill: tok('stone-fill'), edge: tok('stone-edge'), pts: 200 }
   };
   var ERASER = { w: 42, h: 30, hp: 6, pts: 500 };
 
@@ -204,7 +198,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
 
   function best(ix) { return parseInt(load('sling.best.' + ix, '0'), 10) || 0; }
   function showInfo() {
-    $('info').innerHTML = 'STAGE <b>' + (levelIx + 1) + '</b>/' + LEVELS.length + (best(levelIx) ? '<br>BEST ' + best(levelIx) : '');
+    $('info').innerHTML = '단계 <b>' + (levelIx + 1) + '</b>/' + LEVELS.length + (best(levelIx) ? '<br>최고 기록 ' + best(levelIx) : '');
     $('score').textContent = score;
     $('prev').disabled = levelIx <= 0;
     $('next').disabled = levelIx >= unlocked;
@@ -395,7 +389,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
     if (isBest) save('sling.best.' + levelIx, String(score));
     if (levelIx + 1 > unlocked && levelIx + 1 < LEVELS.length) { unlocked = levelIx + 1; save('sling.unlocked', String(unlocked)); }
     $('clearScore').textContent = score;
-    $('clearBest').textContent = (bonus ? '남은 방울 ' + dropsLeft + '개 보너스 +' + bonus + ' · ' : '') + (isBest ? '새 최고 기록!' : '최고 기록 ' + best(levelIx));
+    $('clearBest').textContent = (bonus ? '남은 방울 ' + dropsLeft + '개 보너스 +' + bonus + ', ' : '') + (isBest ? '새 최고 기록!' : '최고 기록 ' + best(levelIx));
     $('clearNext').textContent = levelIx + 1 < LEVELS.length ? '다음 단계' : '처음 단계로';
     $('clear').hidden = false;
     showInfo();
@@ -491,9 +485,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
         }
       } else {
         /* 지우개: 띠지를 두른 몸통에 눈 두 개 */
-        g.fillStyle = C.warn; g.strokeStyle = '#a8543c'; g.lineWidth = 2;
+        g.fillStyle = C.warn; g.strokeStyle = tok('eraser-edge'); g.lineWidth = 2;
         rr(-hw, -hh, b.w, b.h, 7); g.fill(); g.stroke();
-        g.fillStyle = '#3d6f8f'; g.fillRect(-hw + 1, hh * 0.15, b.w - 2, hh * 0.75 - 1);
+        g.fillStyle = tok('eraser-band'); g.fillRect(-hw + 1, hh * 0.15, b.w - 2, hh * 0.75 - 1);
         var blink = (now / 1000 + b.blink) % 4 < 0.12 || ratio < 0.5;
         g.fillStyle = C.bg;
         if (blink) { g.fillRect(-10, -hh * 0.5, 7, 2); g.fillRect(4, -hh * 0.5, 7, 2); }
@@ -506,7 +500,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
     var aiming = state === 'aim', lv = aiming ? pull.level : 0, pp = pullPos(lv);
     var forkL = { x: ANCHOR.x - 16, y: ANCHOR.y - 8 }, forkR = { x: ANCHOR.x + 16, y: ANCHOR.y - 8 };
     function band(f) {
-      g.strokeStyle = '#5a8f80'; g.lineWidth = 5; g.lineCap = 'round';
+      g.strokeStyle = tok('sling-band'); g.lineWidth = 5; g.lineCap = 'round';
       g.beginPath(); g.moveTo(f.x, f.y); g.lineTo(aiming ? pp.x : ANCHOR.x, aiming ? pp.y : ANCHOR.y); g.stroke();
     }
     band(forkR);
@@ -546,7 +540,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
     g.fillStyle = C.panel; g.strokeStyle = C.line; g.lineWidth = 1;
     g.fillRect(bx, bt, bw, bh); g.strokeRect(bx + 0.5, bt + 0.5, bw - 1, bh - 1);
     g.fillStyle = C.mint; g.fillRect(bx + 2, bt + bh * (1 - shown), bw - 4, bh * shown);
-    g.fillStyle = C.muted; g.font = '400 11px ' + MONO; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillStyle = C.muted; g.font = '500 11px ' + MONO; g.textAlign = 'left'; g.textBaseline = 'top';
     g.fillText((input.pen ? 'P ' : 'D ') + input.raw.toFixed(2), bx - 6, bt + bh + 8);
   }
 
