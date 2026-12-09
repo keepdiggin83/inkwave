@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>INKWAVE GARDEN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* 화면 전체가 그림판. 색은 INKWAVE 본편(synth.html)의 청록 테마를 그대로 쓴다. */
+:root {
+  color-scheme: dark;
+  --bg: #142a29;
+  --panel: #1a3433;
+  --line: #2f4d4a;
+  --text: #e6f2ec;
+  --muted: #8fb0a6;
+  --mint: #8de3c1;
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: var(--bg); color: var(--text); font-family: var(--font-body);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+/* 캔버스 여러 장을 겹친다: 바탕, 최근 획마다 한 장씩, 맨 위는 자라는 중인 잎과 꽃 */
+#stage { position: fixed; inset: 0; touch-action: none; cursor: crosshair; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+
+.hud { position: fixed; inset: 0; pointer-events: none; }
+.bar { position: absolute; top: 14px; right: 14px; left: 14px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.bar a, .bar button {
+  font: 500 14px/1 var(--font-body); color: var(--muted); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 11px 14px; text-decoration: none; cursor: pointer; pointer-events: auto;
+}
+.bar button b { color: var(--mint); font-weight: 500; }
+.bar button:disabled { opacity: .4; cursor: default; }
+.meter { position: absolute; left: 16px; bottom: 14px; font: 400 11px/1 var(--font-mono); color: var(--muted); }
+
+.card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(440px, calc(100% - 80px)); padding: 28px 28px 24px; text-align: center;
+  background: rgba(26, 52, 51, .9); border: 1px solid var(--line); border-radius: 16px;
+  transition: opacity .5s;
+}
+.card.gone { opacity: 0; }
+.card h1 { margin: 0 0 6px; font: 600 28px/1.2 var(--font-mono); letter-spacing: .08em; color: var(--mint); }
+.card p { margin: 10px 0 0; font-size: 15px; line-height: 1.65; color: var(--text); }
+.card p.sub { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="hud">
+  <div class="bar">
+    <button id="undo" type="button" disabled>되돌리기</button>
+    <button id="clear" type="button">지우기</button>
+    <button id="save" type="button">저장</button>
+    <button id="season" type="button">계절 <b id="seasonLabel">봄</b></button>
+    <button id="range" type="button">필압 범위 <b id="rangeLabel">보통</b></button>
+    <button id="sound" type="button">소리 <b id="soundLabel">켬</b></button>
+    <a href="index.html">메인</a>
+  </div>
+  <div class="meter" id="meter"></div>
+  <div class="card" id="hint">
+    <h1>INKWAVE GARDEN</h1>
+    <p>선을 그으면 줄기가 되어 자라납니다.<br><b>살살</b> 그으면 가는 덩굴과 작은 잎,<br><b>세게</b> 누르면 굵은 가지와 큰 꽃.</p>
+    <p class="sub">펜을 뗀 뒤에도 잠시 동안 계속 자랍니다. 콕 찍으면 꽃 한 송이.<br>마우스·손가락은 천천히 그을수록 세게 누른 것이 됩니다.</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $('stage');
+  var BG = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  var TAU = Math.PI * 2;
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  /* ---------- 저장 ---------- */
+  function load(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  /* ---------- 필압 범위: 이 필압에서 가장 굵은 가지가 된다 ---------- */
+  var RANGES = [{ name: '가볍게', max: 0.4 }, { name: '보통', max: 0.6 }, { name: '세게', max: 0.85 }];
+  var P_MIN = 0.02;
+  var rangeIx = clamp(parseInt(load('garden.range', '1'), 10) || 0, 0, RANGES.length - 1);
+  function showRange() { $('rangeLabel').textContent = RANGES[rangeIx].name; }
+  $('range').addEventListener('click', function () { rangeIx = (rangeIx + 1) % RANGES.length; save('garden.range', String(rangeIx)); showRange(); });
+  showRange();
+
+  /* ---------- 계절: 줄기·잎·꽃 색 묶음. 획을 시작할 때의 계절이 그 획에 쓰인다 ---------- */
+  var SEASONS = [
+    { name: '봄', stem: ['#5f9e78', '#74b089', '#4f8a6a'], leaf: ['#7fc79a', '#5fae84', '#a3d9b1'],
+      petal: ['#f7b6c8', '#f48fb1', '#fbe3ea', '#f6d77a', '#c9b6f2'], center: '#f6d77a' },
+    { name: '여름', stem: ['#3f8f62', '#4fa573', '#357a55'], leaf: ['#3fa36c', '#58b87c', '#8de3c1'],
+      petal: ['#f08a6c', '#f6d24a', '#ffffff', '#ff6f91', '#6ec6f0'], center: '#8a5a2a' },
+    { name: '가을', stem: ['#8a6a4a', '#9b7b52', '#77593c'], leaf: ['#e0913f', '#c9562f', '#e8c14f', '#a8443a'],
+      petal: ['#f3e2b8', '#e9a23b', '#d9623a', '#b98bd0'], center: '#6b3f22' },
+    { name: '밤', stem: ['#3f7f78', '#56a096', '#346a66'], leaf: ['#8de3c1', '#5fbfa8', '#bff3df'],
+      petal: ['#e6f2ec', '#bfe9ff', '#d8c8ff', '#8de3c1'], center: '#fff3b0' }
+  ];
+  var seasonIx = clamp(parseInt(load('garden.season', '0'), 10) || 0, 0, SEASONS.length - 1);
+  function showSeason() { $('seasonLabel').textContent = SEASONS[seasonIx].name; }
+  $('season').addEventListener('click', function () { seasonIx = (seasonIx + 1) % SEASONS.length; save('garden.season', String(seasonIx)); showSeason(); });
+  showSeason();
+
+  /* ---------- 소리: 꽃이 필 때 작은 종소리 (높이는 화면 세로 위치) ---------- */
+  var soundOn = load('garden.sound', '1') === '1', ac = null, lastPing = 0;
+  var SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
+  function showSound() { $('soundLabel').textContent = soundOn ? '켬' : '끔'; }
+  $('sound').addEventListener('click', function () { soundOn = !soundOn; save('garden.sound', soundOn ? '1' : '0'); showSound(); });
+  showSound();
+  function wakeAudio() {
+    if (!soundOn) return;
+    try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {}
+  }
+  function ping(y, size) {
+    if (!soundOn || !ac) return;
+    var now = performance.now(); if (now - lastPing < 70) return; lastPing = now;
+    try {
+      var f = SCALE[clamp(Math.floor((1 - y / H) * SCALE.length), 0, SCALE.length - 1)] * (size > 22 ? 0.5 : 1);
+      var o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime;
+      o.type = 'sine'; o.frequency.value = f;
+      a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.05, t + 0.01); a.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      o.connect(a).connect(ac.destination); o.start(t); o.stop(t + 0.75);
+    } catch (e) {}
+  }
+
+  /* ---------- 캔버스 층 ---------- */
+  var W = 0, H = 0, dpr = 1;
+  var MAX_LAYERS = 5;                 // 되돌릴 수 있는 획 수
+  function makeCanvas() { var c = document.createElement('canvas'); c.g = c.getContext('2d'); return c; }
+  function fit(c, keep) {
+    var old = null;
+    if (keep && c.width) { old = document.createElement('canvas'); old.width = c.width; old.height = c.height; old.getContext('2d').drawImage(c, 0, 0); }
+    c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+    c.g.setTransform(1, 0, 0, 1, 0, 0);
+    if (old) c.g.drawImage(old, 0, 0);
+    c.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.g.lineCap = 'round'; c.g.lineJoin = 'round';
+  }
+  var base = makeCanvas(), live = makeCanvas();
+  stage.appendChild(base); stage.appendChild(live);
+  var strokes = [];                   // 층을 아직 가진 최근 획들 (오래된 것부터)
+  var spare = [];                     // 다시 쓸 빈 층
+  function fillBase() { base.g.save(); base.g.setTransform(1, 0, 0, 1, 0, 0); base.g.fillStyle = BG; base.g.fillRect(0, 0, base.width, base.height); base.g.restore(); }
+  function resize() {
+    var first = !base.width;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    if (first) { fit(base, false); fillBase(); }
+    else {   // 바탕은 새로 칠하고 옛 그림을 그 위에 다시 얹는다
+      var old = document.createElement('canvas'); old.width = base.width; old.height = base.height; old.getContext('2d').drawImage(base, 0, 0);
+      fit(base, false); fillBase();
+      base.g.save(); base.g.setTransform(1, 0, 0, 1, 0, 0); base.g.drawImage(old, 0, 0); base.g.restore();
+    }
+    strokes.forEach(function (s) { fit(s.canvas, true); });
+    spare.forEach(function (c) { fit(c, false); });
+    fit(live, false);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  /* ---------- 획과 층 관리 ---------- */
+  var strokeSeq = 0;
+  var growers = [], blooms = [];      // 자라는 줄기 / 펴지는 중인 잎과 꽃
+  var MAX_GROWERS = 500;
+
+  function mergeOldest() {
+    var s = strokes.shift();
+    base.g.save(); base.g.setTransform(1, 0, 0, 1, 0, 0); base.g.drawImage(s.canvas, 0, 0); base.g.restore();
+    s.canvas.g.save(); s.canvas.g.setTransform(1, 0, 0, 1, 0, 0); s.canvas.g.clearRect(0, 0, s.canvas.width, s.canvas.height); s.canvas.g.restore();
+    stage.removeChild(s.canvas); spare.push(s.canvas);
+    s.canvas = base; s.g = base.g;    // 아직 자라는 중이면 이제 바탕에 그린다
+  }
+  function newStroke() {
+    while (strokes.length >= MAX_LAYERS) mergeOldest();
+    var c = spare.pop();
+    if (!c) { c = makeCanvas(); fit(c, false); }
+    stage.insertBefore(c, live);
+    var s = { id: ++strokeSeq, canvas: c, g: c.g, pal: SEASONS[seasonIx], alive: true };
+    strokes.push(s); $('undo').disabled = false;
+    return s;
+  }
+  function dropStroke(s) {
+    s.alive = false;
+    growers = growers.filter(function (x) { return x.s !== s; });
+    blooms = blooms.filter(function (x) { return x.s !== s; });
+    if (s.canvas !== base) {
+      s.canvas.g.save(); s.canvas.g.setTransform(1, 0, 0, 1, 0, 0); s.canvas.g.clearRect(0, 0, s.canvas.width, s.canvas.height); s.canvas.g.restore();
+      stage.removeChild(s.canvas); spare.push(s.canvas);
+    }
+  }
+  $('undo').addEventListener('click', function () {
+    var s = strokes.pop(); if (!s) return;
+    dropStroke(s);
+    Object.keys(pens).forEach(function (k) { if (pens[k].s === s) delete pens[k]; });
+    $('undo').disabled = strokes.length === 0;
+  });
+  $('clear').addEventListener('click', function () {
+    while (strokes.length) dropStroke(strokes.pop());
+    growers = []; blooms = []; pens = {};
+    fillBase(); $('undo').disabled = true;
+  });
+  $('save').addEventListener('click', function () {
+    var out = document.createElement('canvas'); out.width = base.width; out.height = base.height;
+    var og = out.getContext('2d');
+    og.drawImage(base, 0, 0); strokes.forEach(function (s) { og.drawImage(s.canvas, 0, 0); }); og.drawImage(live, 0, 0);
+    out.toBlob(function (blob) {
+      if (!blob) return;
+      var a = document.createElement('a'), d = new Date();
+      function z(n) { return (n < 10 ? '0' : '') + n; }
+      a.href = URL.createObjectURL(blob);
+      a.download = 'inkwave-garden-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    }, 'image/png');
+  });
+
+  /* ---------- 자라기 ---------- */
+  /* p(0~1)는 그 자리를 그을 때의 필압. 약하면 가늘고 돌돌 말리는 덩굴, 세면 굵고 곧은 가지와 큰 꽃. */
+  function sprout(s, x, y, ang, p, depth, delay) {
+    if (growers.length >= MAX_GROWERS) return;
+    var len = (32 + p * 95) * rnd(0.6, 1.2) * (depth ? 0.75 : 1);
+    growers.push({
+      s: s, x: x, y: y, a: ang, p: p, depth: depth, delay: delay,
+      w: 0.9 + p * 4.6, len: len, left: len,
+      curl: rnd(-0.012, 0.012), curlRate: Math.pow(1 - p, 3) * 0.0026 * (Math.random() < 0.5 ? -1 : 1),
+      speed: 48 + p * 42, color: pick(s.pal.stem),
+      leafEvery: 15 + p * 15, leafAcc: rnd(0, 12), side: Math.random() < 0.5 ? -1 : 1,
+      forks: depth >= 2 ? 0 : p > 0.55 ? (Math.random() < 0.25 ? 2 : 1) : (p > 0.28 && Math.random() < 0.4 ? 1 : 0),
+      flower: Math.random() < 0.12 + 0.6 * p
+    });
+  }
+  function addLeaf(s, x, y, ang, size) {
+    blooms.push({ kind: 'leaf', s: s, x: x, y: y, a: ang, size: size, t: 0, dur: rnd(0.45, 0.8), color: pick(s.pal.leaf), rib: pick(s.pal.stem) });
+  }
+  function addFlower(s, x, y, size) {
+    var pal = s.pal, c = pick(pal.petal);
+    blooms.push({ kind: 'flower', s: s, x: x, y: y, a: rnd(0, TAU), size: size, t: 0, dur: rnd(0.8, 1.2),
+      n: size < 12 ? 5 : pick([5, 6, 6, 7, 8]), color: c, inner: pick(pal.petal), center: pal.center, slim: Math.random() < 0.35, rung: false });
+  }
+  function growStep(gr, dt) {
+    if (gr.delay > 0) { gr.delay -= dt; return true; }
+    var g = gr.s.g, dist = gr.speed * dt;
+    while (dist > 0 && gr.left > 0) {
+      var st = Math.min(2.5, dist, gr.left); dist -= st;
+      var k = gr.left / gr.len;
+      gr.curl += gr.curlRate * st;
+      gr.a += gr.curl * st + rnd(-0.03, 0.03);
+      if (gr.p > 0.3) gr.a += Math.sin(-Math.PI / 2 - gr.a) * 0.012 * gr.p * st;   // 굵은 가지는 위로 뻗으려 한다
+      var nx = gr.x + Math.cos(gr.a) * st, ny = gr.y + Math.sin(gr.a) * st;
+      g.strokeStyle = gr.color; g.lineWidth = Math.max(0.7, gr.w * (0.3 + 0.7 * k));
+      g.beginPath(); g.moveTo(gr.x, gr.y); g.lineTo(nx, ny); g.stroke();
+      gr.x = nx; gr.y = ny; gr.left -= st; gr.leafAcc += st;
+      if (gr.leafAcc >= gr.leafEvery && gr.left > 6) {
+        gr.leafAcc = 0; gr.side = -gr.side;
+        addLeaf(gr.s, gr.x, gr.y, gr.a + gr.side * rnd(0.6, 1.1), (5 + gr.p * 15) * rnd(0.7, 1.15));
+      }
+      if (gr.forks > 0 && k < 0.62 - 0.22 * (gr.forks - 1) && k > 0.15) {
+        gr.forks--;
+        sprout(gr.s, gr.x, gr.y, gr.a + (Math.random() < 0.5 ? -1 : 1) * rnd(0.5, 1.0), gr.p * rnd(0.55, 0.8), gr.depth + 1, rnd(0, 0.25));
+      }
+    }
+    if (gr.left > 0) return true;
+    if (gr.flower) addFlower(gr.s, gr.x, gr.y, (7 + gr.p * 27) * rnd(0.8, 1.15));
+    else addLeaf(gr.s, gr.x, gr.y, gr.a, (5 + gr.p * 12) * rnd(0.8, 1.1));
+    return false;
+  }
+  function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+  function easeBack(t) { var c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
+  function drawLeaf(g, b, k) {
+    var L = b.size * k, Wd = b.size * 0.42 * k;
+    if (L < 0.5) return;
+    g.save(); g.translate(b.x, b.y); g.rotate(b.a);
+    g.fillStyle = b.color; g.beginPath(); g.moveTo(0, 0);
+    g.quadraticCurveTo(L * 0.45, -Wd, L, 0); g.quadraticCurveTo(L * 0.45, Wd, 0, 0); g.fill();
+    g.strokeStyle = b.rib; g.globalAlpha = 0.55; g.lineWidth = Math.max(0.6, b.size * 0.06);
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(L * 0.85, 0); g.stroke();
+    g.restore();
+  }
+  function petals(g, n, r, wide, k, color, alpha) {
+    g.fillStyle = color; g.globalAlpha = alpha;
+    for (var i = 0; i < n; i++) {
+      g.save(); g.rotate(i * TAU / n);
+      g.beginPath(); g.ellipse(0, -r * 0.55 * k, r * wide * (0.35 + 0.65 * k), r * 0.5 * k, 0, 0, TAU); g.fill();
+      g.restore();
+    }
+  }
+  function drawFlower(g, b, k) {
+    if (k <= 0.02) return;
+    g.save(); g.translate(b.x, b.y); g.rotate(b.a + (1 - k) * 0.8);
+    petals(g, b.n, b.size, b.slim ? 0.2 : 0.3, k, b.color, 0.92);
+    if (b.size > 18) { g.rotate(Math.PI / b.n); petals(g, b.n, b.size * 0.6, 0.3, k, b.inner, 0.95); }
+    g.globalAlpha = 1; g.fillStyle = b.center;
+    g.beginPath(); g.arc(0, 0, Math.max(1.2, b.size * 0.17 * k), 0, TAU); g.fill();
+    g.restore();
+  }
+  function drawBloom(g, b, t) {
+    if (b.kind === 'leaf') drawLeaf(g, b, easeOut(t)); else drawFlower(g, b, Math.max(0, easeBack(t)));
+  }
+
+  /* ---------- 입력 ---------- */
+  var pens = {};                      // pointerId → 긋는 중인 획
+  var hintGone = false, penSeen = false;
+  function pressureOf(e, pen) {
+    if (e.pointerType === 'pen') {
+      penSeen = true;
+      return clamp((e.pressure - P_MIN) / (RANGES[rangeIx].max - P_MIN), 0, 1);
+    }
+    /* 필압이 없는 입력: 천천히 그을수록 세게 누른 것으로 친다 */
+    var dt = Math.max(1, e.timeStamp - pen.t), d = Math.sqrt((e.clientX - pen.x) * (e.clientX - pen.x) + (e.clientY - pen.y) * (e.clientY - pen.y));
+    return clamp(1.05 - (d / dt) / 1.1, 0.05, 1);
+  }
+  function addPoint(pen, e) {
+    var x = e.clientX, y = e.clientY, dx = x - pen.x, dy = y - pen.y, d = Math.sqrt(dx * dx + dy * dy);
+    var raw = pressureOf(e, pen);
+    pen.t = e.timeStamp;
+    if (raw > pen.maxP) pen.maxP = raw;
+    if (d < 1.5) return;
+    var p = pen.p + (raw - pen.p) * (e.pointerType === 'pen' ? 0.5 : 0.15);
+    var s = pen.s, g = s.g, w0 = 1.4 + pen.p * 8.5, w1 = 1.4 + p * 8.5;
+    /* 줄기: 앞뒤 굵기가 다른 짧은 마디를 이어 그린다 */
+    g.strokeStyle = pen.color; g.lineWidth = (w0 + w1) / 2;
+    g.beginPath(); g.moveTo(pen.x, pen.y); g.lineTo(x, y); g.stroke();
+    var ang = Math.atan2(dy, dx);
+    pen.acc += d; pen.dist += d;
+    var gap = 24 + 26 * p;   // 세게 누른 곳은 듬성듬성, 대신 크게
+    while (pen.acc >= gap) {
+      pen.acc -= gap; pen.side = -pen.side;
+      var side = Math.random() < 0.8 ? pen.side : -pen.side;
+      var a = ang + side * rnd(0.7, 1.4);
+      a += Math.sin(-Math.PI / 2 - a) * 0.35;             // 살짝 위쪽으로
+      sprout(s, x - dx * rnd(0, 1) * 0.5, y - dy * rnd(0, 1) * 0.5, a, clamp(p * rnd(0.8, 1.1), 0, 1), 0, rnd(0.15, 1.0));
+    }
+    pen.x = x; pen.y = y; pen.p = p;
+    $('meter').textContent = (e.pointerType === 'pen' ? 'P ' + e.pressure.toFixed(2) : 'V ' + p.toFixed(2));
+  }
+  stage.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (e.pointerType === 'touch' && penSeen && Object.keys(pens).some(function (k) { return pens[k].pen; })) return;   // 펜을 쓰는 중이면 손바닥은 무시
+    wakeAudio();
+    if (!hintGone) { hintGone = true; $('hint').classList.add('gone'); }
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    var s = newStroke();
+    var pen = { s: s, x: e.clientX, y: e.clientY, t: e.timeStamp, p: 0.3, maxP: 0, acc: rnd(0, 14), dist: 0,
+      side: Math.random() < 0.5 ? -1 : 1, color: pick(s.pal.stem), pen: e.pointerType === 'pen' };
+    if (pen.pen) { pen.p = pressureOf(e, pen); pen.maxP = pen.p; }
+    pens[e.pointerId] = pen;
+  });
+  stage.addEventListener('pointermove', function (e) {
+    var pen = pens[e.pointerId]; if (!pen) return;
+    if (e.pointerType === 'pen' && e.buttons === 0) return;
+    var list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (list && list.length) for (var i = 0; i < list.length; i++) addPoint(pen, list[i]); else addPoint(pen, e);
+  });
+  function release(e) {
+    var pen = pens[e.pointerId]; if (!pen) return;
+    delete pens[e.pointerId];
+    if (pen.dist < 4) {   // 콕 찍기: 그 자리에서 꽃 한 송이가 위로 자란다
+      var p = pen.pen ? pen.maxP : 0.6;
+      sprout(pen.s, pen.x, pen.y, -Math.PI / 2 + rnd(-0.35, 0.35), clamp(p, 0.12, 1), 1, 0);
+      growers[growers.length - 1].flower = true;
+    }
+  }
+  stage.addEventListener('pointerup', release);
+  stage.addEventListener('pointercancel', release);
+  stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* ---------- 루프 ---------- */
+  var lastT = performance.now();
+  function tick(dt) {
+    for (var i = growers.length - 1; i >= 0; i--) if (!growStep(growers[i], dt)) growers.splice(i, 1);
+    live.g.clearRect(0, 0, W, H);
+    for (var j = blooms.length - 1; j >= 0; j--) {
+      var b = blooms[j]; b.t += dt / b.dur;
+      if (b.kind === 'flower' && !b.rung && b.t > 0.25) { b.rung = true; ping(b.y, b.size); }
+      if (b.t >= 1) { drawBloom(b.s.g, b, 1); blooms.splice(j, 1); }   // 다 펴지면 그 획의 층에 굳힌다
+    }
+    for (var m = 0; m < blooms.length; m++) drawBloom(live.g, blooms[m], blooms[m].t);
+  }
+  function frame(t) {
+    var dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+    tick(dt);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* 자동 점검용 */
+  window.__garden = { get growers() { return growers.length; }, get blooms() { return blooms.length; }, get layers() { return strokes.length; }, tick: tick };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>INKWAVE GARDEN 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* 화면 전체가 3D 정원. 색은 INKWAVE 본편(synth.html)의 청록 테마를 그대로 쓴다. */
+:root {
+  color-scheme: dark;
+  --bg: #142a29;
+  --panel: #1a3433;
+  --line: #2f4d4a;
+  --text: #e6f2ec;
+  --muted: #8fb0a6;
+  --mint: #8de3c1;
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: var(--bg); color: var(--text); font-family: var(--font-body);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+#stage { position: fixed; inset: 0; touch-action: none; cursor: crosshair; }
+#stage canvas { display: block; width: 100%; height: 100%; }
+
+.hud { position: fixed; inset: 0; pointer-events: none; }
+.bar { position: absolute; top: 14px; right: 14px; left: 14px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.bar a, .bar button {
+  font: 500 14px/1 var(--font-body); color: var(--muted); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 11px 14px; text-decoration: none; cursor: pointer; pointer-events: auto;
+}
+.bar button b { color: var(--mint); font-weight: 500; }
+.bar button:disabled { opacity: .4; cursor: default; }
+.meter { position: absolute; left: 16px; bottom: 14px; font: 400 11px/1.5 var(--font-mono); color: var(--muted); }
+
+.card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(460px, calc(100% - 80px)); padding: 28px 28px 24px; text-align: center;
+  background: rgba(26, 52, 51, .9); border: 1px solid var(--line); border-radius: 16px;
+  transition: opacity .5s;
+}
+.card.gone { opacity: 0; }
+.card h1 { margin: 0 0 6px; font: 600 28px/1.2 var(--font-mono); letter-spacing: .08em; color: var(--mint); }
+.card p { margin: 10px 0 0; font-size: 15px; line-height: 1.65; color: var(--text); }
+.card p.sub { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="hud">
+  <div class="bar">
+    <button id="undo" type="button" disabled>되돌리기</button>
+    <button id="clear" type="button">지우기</button>
+    <button id="save" type="button">저장</button>
+    <button id="season" type="button">계절 <b id="seasonLabel">봄</b></button>
+    <button id="spin" type="button">회전 <b id="spinLabel">켬</b></button>
+    <button id="range" type="button">필압 범위 <b id="rangeLabel">보통</b></button>
+    <button id="sound" type="button">소리 <b id="soundLabel">켬</b></button>
+    <a href="index.html">메인</a>
+  </div>
+  <div class="meter" id="meter"></div>
+  <div class="card" id="hint">
+    <h1>INKWAVE GARDEN 3D</h1>
+    <p>땅 위에 선을 그으면 식물이 솟아납니다.<br><b>살살</b> 그으면 낮게 기는 덩굴,<br><b>세게</b> 누르면 키 큰 줄기와 큰 꽃.</p>
+    <p class="sub">펜은 그리기, 손가락은 시점입니다. 한 손가락으로 돌리고 두 손가락으로 확대하세요.<br>마우스는 왼쪽 버튼으로 그리고, 오른쪽 버튼으로 돌리고, 휠로 확대합니다.</p>
+  </div>
+  <div class="card" id="nogl" hidden>
+    <h1>3D를 켤 수 없어요</h1>
+    <p class="sub">이 브라우저에서 WebGL을 쓸 수 없습니다. 평면 정원(GARDEN)은 그대로 쓸 수 있어요.</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from './vendor/three.module.min.js';
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+const TAU = Math.PI * 2;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+/* ---------- 저장 ---------- */
+function load(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+/* ---------- 필압 범위: 이 필압에서 가장 키 큰 줄기가 된다 ---------- */
+const RANGES = [{ name: '가볍게', max: 0.4 }, { name: '보통', max: 0.6 }, { name: '세게', max: 0.85 }];
+const P_MIN = 0.02;
+let rangeIx = clamp(parseInt(load('garden.range', '1'), 10) || 0, 0, RANGES.length - 1);
+const showRange = () => { $('rangeLabel').textContent = RANGES[rangeIx].name; };
+$('range').addEventListener('click', () => { rangeIx = (rangeIx + 1) % RANGES.length; save('garden.range', String(rangeIx)); showRange(); });
+showRange();
+
+/* ---------- 계절: 식물 색은 획을 시작할 때의 계절, 하늘과 빛은 지금 계절 ---------- */
+const SEASONS = [
+  { name: '봄', stem: ['#5f9e78', '#74b089', '#4f8a6a'], leaf: ['#7fc79a', '#5fae84', '#a3d9b1'],
+    petal: ['#f7b6c8', '#f48fb1', '#fbe3ea', '#f6d77a', '#c9b6f2'], center: '#f6d77a',
+    sky: '#142a29', ground: '#1d3c39', sun: 1.5, amb: 1.25, glow: 0 },
+  { name: '여름', stem: ['#3f8f62', '#4fa573', '#357a55'], leaf: ['#3fa36c', '#58b87c', '#8de3c1'],
+    petal: ['#f08a6c', '#f6d24a', '#ffffff', '#ff6f91', '#6ec6f0'], center: '#8a5a2a',
+    sky: '#12302f', ground: '#1f4540', sun: 1.9, amb: 1.3, glow: 0 },
+  { name: '가을', stem: ['#8a6a4a', '#9b7b52', '#77593c'], leaf: ['#e0913f', '#c9562f', '#e8c14f', '#a8443a'],
+    petal: ['#f3e2b8', '#e9a23b', '#d9623a', '#b98bd0'], center: '#6b3f22',
+    sky: '#241f1b', ground: '#3a2e24', sun: 1.6, amb: 1.2, glow: 0 },
+  { name: '밤', stem: ['#3f7f78', '#56a096', '#346a66'], leaf: ['#8de3c1', '#5fbfa8', '#bff3df'],
+    petal: ['#e6f2ec', '#bfe9ff', '#d8c8ff', '#8de3c1'], center: '#fff3b0',
+    sky: '#0a1420', ground: '#12222c', sun: 0.7, amb: 1.0, glow: 0.13 }
+];
+let seasonIx = clamp(parseInt(load('garden.season', '0'), 10) || 0, 0, SEASONS.length - 1);
+
+/* ---------- 소리: 꽃이 필 때 작은 종소리 (꽃이 높이 필수록 높은 음) ---------- */
+let soundOn = load('garden.sound', '1') === '1', ac = null, lastPing = 0;
+const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
+const showSound = () => { $('soundLabel').textContent = soundOn ? '켬' : '끔'; };
+$('sound').addEventListener('click', () => { soundOn = !soundOn; save('garden.sound', soundOn ? '1' : '0'); showSound(); });
+showSound();
+function wakeAudio() {
+  if (!soundOn) return;
+  try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {}
+}
+function ping(height, size) {
+  if (!soundOn || !ac) return;
+  const now = performance.now(); if (now - lastPing < 70) return; lastPing = now;
+  try {
+    const f = SCALE[clamp(Math.floor(height / 11 * SCALE.length), 0, SCALE.length - 1)] * (size > 1.4 ? 0.5 : 1);
+    const o = ac.createOscillator(), a = ac.createGain(), t = ac.currentTime;
+    o.type = 'sine'; o.frequency.value = f;
+    a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(0.05, t + 0.01); a.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    o.connect(a).connect(ac.destination); o.start(t); o.stop(t + 0.75);
+  } catch (e) {}
+}
+
+/* ---------- 장면 ---------- */
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { $('hint').hidden = true; $('nogl').hidden = false; throw e; }
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color();
+scene.fog = new THREE.Fog(0x000000, 70, 190);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x29443f, 1.2);
+const sun = new THREE.DirectionalLight(0xfff4e0, 1.5);
+sun.position.set(30, 60, 20);
+scene.add(hemi, sun);
+
+const R_GROUND = 46;                 // 그릴 수 있는 땅의 반지름
+const groundMat = new THREE.MeshLambertMaterial();
+const ground = new THREE.Mesh(new THREE.CircleGeometry(R_GROUND + 2, 96), groundMat);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+const rim = new THREE.Mesh(new THREE.RingGeometry(R_GROUND + 1.6, R_GROUND + 2, 96), new THREE.MeshBasicMaterial({ color: 0x8fb0a6, transparent: true, opacity: 0.35 }));
+rim.rotation.x = -Math.PI / 2; rim.position.y = 0.02;
+scene.add(rim);
+
+/* 바람: 모든 식물 재질의 꼭짓점을 높이에 비례해 살짝 흔든다 (같은 자리의 줄기·잎·꽃은 같이 움직인다) */
+const uTime = { value: 0 };
+function windy(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = uTime;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+      vec4 wp = vec4( transformed, 1.0 );
+      #ifdef USE_INSTANCING
+        wp = instanceMatrix * wp;
+      #endif
+      wp = modelMatrix * wp;
+      float sw = min( 0.9, wp.y * wp.y * 0.006 );
+      wp.x += sin( uTime * 1.3 + wp.x * 0.16 + wp.z * 0.11 ) * sw;
+      wp.z += cos( uTime * 1.1 + wp.x * 0.09 - wp.z * 0.17 ) * sw * 0.7;
+      vec4 mvPosition = viewMatrix * wp;
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  return mat;
+}
+
+/* ---------- 인스턴스 묶음: 같은 모양(줄기 마디·잎·꽃잎·꽃술)을 한 번에 그린다 ---------- */
+class Pool {
+  constructor(geo, mat, max) {
+    this.max = max; this.count = 0;
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.count = 0; this.mesh.frustumCulled = false;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.setColorAt(0, new THREE.Color());      // 색 버퍼를 미리 만든다
+    this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    this.stroke = new Int32Array(max);               // 인스턴스가 속한 획
+    this.ref = new Array(max).fill(null);            // 펴지는 중인 잎·꽃이 자기 자리를 알도록
+    this.mLo = Infinity; this.mHi = -1; this.cLo = Infinity; this.cHi = -1;
+    scene.add(this.mesh);
+  }
+  get full() { return this.count >= this.max; }
+  add(matrix, color, strokeId, ref) {
+    if (this.count >= this.max) return -1;
+    const i = this.count++;
+    this.mesh.count = this.count;
+    this.stroke[i] = strokeId; this.ref[i] = ref || null;
+    this.set(i, matrix);
+    color.toArray(this.mesh.instanceColor.array, i * 3);
+    if (i < this.cLo) this.cLo = i; if (i > this.cHi) this.cHi = i;
+    return i;
+  }
+  set(i, matrix) {
+    matrix.toArray(this.mesh.instanceMatrix.array, i * 16);
+    if (i < this.mLo) this.mLo = i; if (i > this.mHi) this.mHi = i;
+  }
+  flush() {   // 바뀐 구간만 그래픽 카드로 보낸다
+    if (this.mHi >= 0) { const a = this.mesh.instanceMatrix; a.addUpdateRange(this.mLo * 16, (this.mHi - this.mLo + 1) * 16); a.needsUpdate = true; this.mLo = Infinity; this.mHi = -1; }
+    if (this.cHi >= 0) { const c = this.mesh.instanceColor; c.addUpdateRange(this.cLo * 3, (this.cHi - this.cLo + 1) * 3); c.needsUpdate = true; this.cLo = Infinity; this.cHi = -1; }
+  }
+  removeStroke(id) {   // 그 획의 인스턴스를 빼고 나머지를 앞으로 당긴다
+    const m = this.mesh.instanceMatrix.array, c = this.mesh.instanceColor.array;
+    let j = 0;
+    for (let i = 0; i < this.count; i++) {
+      if (this.stroke[i] === id) continue;
+      if (i !== j) {
+        m.copyWithin(j * 16, i * 16, i * 16 + 16); c.copyWithin(j * 3, i * 3, i * 3 + 3);
+        this.stroke[j] = this.stroke[i]; this.ref[j] = this.ref[i];
+        if (this.ref[j]) this.ref[j].arr[this.ref[j].k] = j;
+      }
+      j++;
+    }
+    for (let i = j; i < this.count; i++) this.ref[i] = null;
+    if (j !== this.count) { this.mLo = 0; this.mHi = Math.max(0, j - 1); this.cLo = 0; this.cHi = Math.max(0, j - 1); }
+    this.count = j; this.mesh.count = j;
+  }
+  clear() { this.count = 0; this.mesh.count = 0; this.ref.fill(null); this.mLo = Infinity; this.mHi = -1; this.cLo = Infinity; this.cHi = -1; }
+}
+
+/* 모양들: 줄기 마디는 밑이 원점인 원통, 잎과 꽃잎은 +Y로 뻗는 얇은 판 */
+const stemGeo = new THREE.CylinderGeometry(0.96, 1, 1, 6, 1, true); stemGeo.translate(0, 0.5, 0);
+function blade(pts, idx) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const leafGeo = blade([[0, 0, 0], [-0.24, 0.42, 0.07], [0.24, 0.42, 0.07], [0, 0.4, -0.03], [0, 1, 0.05]],
+  [0, 3, 1, 0, 2, 3, 1, 3, 4, 3, 2, 4]);
+const petalGeo = blade([[0, 0, 0], [-0.3, 0.38, 0.06], [0.3, 0.38, 0.06], [0, 0.4, 0], [-0.26, 0.78, 0.12], [0.26, 0.78, 0.12], [0, 0.8, 0.07], [0, 1.02, 0.16]],
+  [0, 3, 1, 0, 2, 3, 1, 3, 6, 1, 6, 4, 3, 2, 5, 3, 5, 6, 4, 6, 7, 6, 5, 7]);
+const centerGeo = new THREE.IcosahedronGeometry(1, 1);
+
+const stemMat = windy(new THREE.MeshLambertMaterial());
+const leafMat = windy(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
+const petalMat = windy(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }));
+const centerMat = windy(new THREE.MeshLambertMaterial());
+const stems = new Pool(stemGeo, stemMat, 60000);
+const leaves = new Pool(leafGeo, leafMat, 24000);
+const petals = new Pool(petalGeo, petalMat, 30000);
+const centers = new Pool(centerGeo, centerMat, 4000);
+const pools = [stems, leaves, petals, centers];
+
+function applySeason() {
+  const s = SEASONS[seasonIx];
+  $('seasonLabel').textContent = s.name;
+  scene.background.set(s.sky); scene.fog.color.set(s.sky);
+  groundMat.color.set(s.ground);
+  sun.intensity = s.sun; hemi.intensity = s.amb;
+  petalMat.emissive.setScalar(s.glow); centerMat.emissive.setScalar(s.glow * 1.3); leafMat.emissive.setScalar(s.glow * 0.25);
+  document.documentElement.style.setProperty('--bg', s.sky);
+}
+$('season').addEventListener('click', () => { seasonIx = (seasonIx + 1) % SEASONS.length; save('garden.season', String(seasonIx)); applySeason(); });
+applySeason();
+
+/* ---------- 카메라: 정원 가운데를 도는 궤도 ---------- */
+const cam = { az: 0.6, el: 0.5, dist: 92, target: new THREE.Vector3(0, 4, 0) };
+let spinOn = load('garden3d.spin', '1') === '1', lastTouch = -1e9;
+const showSpin = () => { $('spinLabel').textContent = spinOn ? '켬' : '끔'; };
+$('spin').addEventListener('click', () => { spinOn = !spinOn; save('garden3d.spin', spinOn ? '1' : '0'); showSpin(); });
+showSpin();
+function placeCamera() {
+  const c = Math.cos(cam.el);
+  camera.position.set(cam.target.x + Math.sin(cam.az) * c * cam.dist, cam.target.y + Math.sin(cam.el) * cam.dist, cam.target.z + Math.cos(cam.az) * c * cam.dist);
+  camera.lookAt(cam.target);
+  camera.updateMatrixWorld();
+}
+function orbit(dx, dy) { cam.az -= dx * 0.006; cam.el = clamp(cam.el + dy * 0.005, 0.12, 1.45); }
+function zoom(f) { cam.dist = clamp(cam.dist * f, 22, 150); }
+
+let W = 0, H = 0;
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize(); placeCamera();
+
+/* 화면 좌표 → 땅 위의 점 */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function groundPoint(x, y) {
+  ndc.set(x / W * 2 - 1, -(y / H) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const p = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(plane, p)) return null;
+  const r = Math.hypot(p.x, p.z);
+  if (r > R_GROUND) p.multiplyScalar(R_GROUND / r);
+  p.y = 0;
+  return p;
+}
+
+/* ---------- 자라기 ---------- */
+let strokeSeq = 0;
+let strokes = [];                    // 되돌리기용: 획 번호들
+let growers = [], blooms = [];       // 자라는 줄기 / 펴지는 중인 잎과 꽃
+const MAX_GROWERS = 600;
+const UP = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _c = new THREE.Color();
+function perp(d) {   // d에 수직인 아무 단위 벡터
+  _v.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1));
+  return new THREE.Vector3().crossVectors(d, _v).normalize();
+}
+function segment(a, b, r, color, strokeId) {
+  _v.subVectors(b, a); const len = _v.length(); if (len < 1e-4) return;
+  _q.setFromUnitVectors(UP, _v.divideScalar(len));
+  _m.compose(a, _q, _s.set(r, len * 1.12, r));
+  stems.add(_m, color, strokeId);
+}
+/* p(0~1)는 그 자리를 그을 때의 필압. 약하면 낮게 기며 말리는 덩굴, 세면 위로 곧게 뻗는 굵은 줄기와 큰 꽃. */
+function sprout(s, pos, dir, p, depth, delay) {
+  if (growers.length >= MAX_GROWERS || stems.full) return null;
+  const len = (1.2 + p * 9.5) * rnd(0.6, 1.15) * (depth ? 0.6 : 1);
+  const gr = {
+    s, pos: pos.clone(), dir: dir.clone().normalize(), p, depth, delay,
+    w: 0.035 + p * 0.21, len, left: len,
+    curl: 0, curlRate: Math.pow(1 - p, 3) * 1.1, axis: perp(dir),
+    speed: 3.2 + p * 4.2, color: new THREE.Color(pick(s.pal.stem)),
+    leafEvery: 0.8 + p * 0.9, leafAcc: rnd(0, 0.6),
+    forks: depth >= 2 ? 0 : p > 0.55 ? (Math.random() < 0.3 ? 2 : 1) : (p > 0.28 && Math.random() < 0.4 ? 1 : 0),
+    flower: Math.random() < 0.15 + 0.7 * p
+  };
+  growers.push(gr);
+  return gr;
+}
+function addLeaf(s, pos, dir, size) {
+  if (leaves.full) return;
+  const b = { kind: 'leaf', s, pos: pos.clone(), dir: dir.clone().normalize(), size, t: 0, dur: rnd(0.45, 0.8), idx: [-1], roll: rnd(0, TAU) };
+  b.idx[0] = leaves.add(_m.makeScale(0, 0, 0), _c.set(pick(s.pal.leaf)), s.id, { arr: b.idx, k: 0 });
+  blooms.push(b);
+}
+function addFlower(s, pos, dir, size) {
+  const n = size < 0.8 ? 5 : pick([5, 6, 6, 7, 8]), inner = size > 1.25;
+  if (petals.count + n * 2 > petals.max || centers.full) return;
+  /* 꽃은 줄기 방향과 하늘 사이를 바라본다 */
+  const axis = dir.clone().lerp(UP, 0.45).normalize();
+  const b = { kind: 'flower', s, pos: pos.clone(), axis, r0: perp(axis), size, n, inner, t: 0, dur: rnd(0.8, 1.2), idx: [], cidx: [-1], rung: false };
+  const c1 = new THREE.Color(pick(s.pal.petal)), c2 = new THREE.Color(pick(s.pal.petal));
+  _m.makeScale(0, 0, 0);
+  for (let i = 0; i < n * (inner ? 2 : 1); i++) { b.idx.push(-1); b.idx[i] = petals.add(_m, i < n ? c1 : c2, s.id, { arr: b.idx, k: i }); }
+  b.cidx[0] = centers.add(_m, _c.set(s.pal.center), s.id, { arr: b.cidx, k: 0 });
+  blooms.push(b);
+}
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeBack = (t) => { const c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+function poseLeaf(b, t) {
+  const k = easeOut(t) * b.size;
+  _q.setFromUnitVectors(UP, b.dir);
+  _m.compose(b.pos, _q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, b.roll)), _s.set(k, k, k));
+  leaves.set(b.idx[0], _m);
+}
+function posePetal(b, i, ring, k, open, scale) {
+  const ang = (i + (ring ? 0.5 : 0)) * TAU / b.n;
+  const rad = _v.copy(b.r0).applyAxisAngle(b.axis, ang);                       // 꽃 중심에서 바깥쪽
+  const y = _v2.copy(b.axis).multiplyScalar(Math.cos(open)).addScaledVector(rad, Math.sin(open));   // 꽃잎이 뻗는 방향
+  const z = _v3.copy(b.axis).multiplyScalar(Math.sin(open)).addScaledVector(rad, -Math.cos(open));  // 꽃잎 안쪽 면
+  const x = new THREE.Vector3().crossVectors(y, z);
+  const sc = b.size * scale * k;
+  _m.makeBasis(x.multiplyScalar(sc), y.multiplyScalar(sc), z.multiplyScalar(sc)).setPosition(b.pos);
+  petals.set(b.idx[i + (ring ? b.n : 0)], _m);
+}
+function poseFlower(b, t) {
+  const k = Math.max(0, easeBack(t)), open = 0.25 + 0.95 * easeOut(t);
+  for (let i = 0; i < b.n; i++) {
+    posePetal(b, i, 0, k, open, 1);
+    if (b.inner) posePetal(b, i, 1, k, open * 0.62, 0.62);
+  }
+  const r = Math.max(0.001, b.size * 0.17 * k);
+  _m.compose(_v.copy(b.pos).addScaledVector(b.axis, r * 0.5), _q.identity(), _s.set(r, r, r));
+  centers.set(b.cidx[0], _m);
+}
+function growStep(gr, dt) {
+  if (gr.delay > 0) { gr.delay -= dt; return true; }
+  let dist = gr.speed * dt;
+  const next = _v3;
+  while (dist > 0 && gr.left > 0) {
+    const st = Math.min(0.3, dist, gr.left); dist -= st;
+    const k = gr.left / gr.len;
+    gr.curl += gr.curlRate * st;
+    gr.dir.applyAxisAngle(gr.axis, gr.curl * st);
+    gr.dir.x += rnd(-0.06, 0.06); gr.dir.z += rnd(-0.06, 0.06);
+    gr.dir.y += (gr.p * 0.22 - (1 - gr.p) * 0.1) * st * 3;      // 굵은 줄기는 위로, 가는 덩굴은 처진다
+    if (gr.pos.y < 0.25 && gr.dir.y < 0.05) gr.dir.y = 0.05 + Math.random() * 0.15;   // 땅속으로는 들어가지 않는다
+    gr.dir.normalize();
+    next.copy(gr.pos).addScaledVector(gr.dir, st);
+    if (Math.hypot(next.x, next.z) > R_GROUND + 6) { gr.left = 0; break; }
+    segment(gr.pos, next, Math.max(0.02, gr.w * (0.3 + 0.7 * k)), gr.color, gr.s.id);
+    gr.pos.copy(next); gr.left -= st; gr.leafAcc += st;
+    if (gr.leafAcc >= gr.leafEvery && gr.left > 0.4) {
+      gr.leafAcc = 0;
+      const out = perp(gr.dir).multiplyScalar(1.1).add(gr.dir).addScaledVector(UP, 0.35);
+      addLeaf(gr.s, gr.pos, out, (0.32 + gr.p * 1.15) * rnd(0.7, 1.15));
+    }
+    if (gr.forks > 0 && k < 0.62 - 0.22 * (gr.forks - 1) && k > 0.15) {
+      gr.forks--;
+      const d = perp(gr.dir).multiplyScalar(rnd(0.6, 1.1)).add(gr.dir);
+      sprout(gr.s, gr.pos, d, gr.p * rnd(0.55, 0.8), gr.depth + 1, rnd(0, 0.25));
+    }
+  }
+  if (gr.left > 0) return true;
+  if (gr.flower) addFlower(gr.s, gr.pos, gr.dir, (0.42 + gr.p * 1.9) * rnd(0.8, 1.15));
+  else addLeaf(gr.s, gr.pos, gr.dir, (0.3 + gr.p * 0.9) * rnd(0.8, 1.1));
+  return false;
+}
+
+/* ---------- 버튼 ---------- */
+function dropStroke(id) {
+  growers = growers.filter((g) => g.s.id !== id);
+  blooms = blooms.filter((b) => b.s.id !== id);
+  pools.forEach((p) => p.removeStroke(id));
+}
+$('undo').addEventListener('click', () => {
+  const s = strokes.pop(); if (!s) return;
+  s.alive = false; dropStroke(s.id);
+  for (const k of Object.keys(pens)) if (pens[k].s === s) delete pens[k];
+  $('undo').disabled = strokes.length === 0;
+});
+$('clear').addEventListener('click', () => {
+  strokes.forEach((s) => { s.alive = false; }); strokes = []; growers = []; blooms = []; pens = {};
+  pools.forEach((p) => p.clear());
+  $('undo').disabled = true;
+});
+$('save').addEventListener('click', () => {
+  render();   // 방금 그린 화면을 바로 꺼내야 한다
+  renderer.domElement.toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement('a'), d = new Date(), z = (n) => (n < 10 ? '0' : '') + n;
+    a.href = URL.createObjectURL(blob);
+    a.download = 'inkwave-garden3d-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, 'image/png');
+});
+
+/* ---------- 입력: 펜·마우스 왼쪽은 그리기, 손가락·마우스 오른쪽은 시점 ---------- */
+let pens = {};                       // pointerId → 긋는 중인 획
+const views = new Map();             // pointerId → 시점을 움직이는 손가락
+let hintGone = false, penSeen = false, pinch = 0;
+function pressureOf(e, pen) {
+  if (e.pointerType === 'pen') return clamp((e.pressure - P_MIN) / (RANGES[rangeIx].max - P_MIN), 0, 1);
+  /* 필압이 없는 입력: 천천히 그을수록 세게 누른 것으로 친다 */
+  const dt = Math.max(1, e.timeStamp - pen.t), d = Math.hypot(e.clientX - pen.sx, e.clientY - pen.sy);
+  return clamp(1.05 - (d / dt) / 1.1, 0.05, 1);
+}
+function addPoint(pen, e) {
+  const raw = pressureOf(e, pen);
+  const moved = Math.hypot(e.clientX - pen.sx, e.clientY - pen.sy);
+  pen.t = e.timeStamp; pen.sx = e.clientX; pen.sy = e.clientY; pen.screen += moved;
+  if (raw > pen.maxP) pen.maxP = raw;
+  const pt = groundPoint(e.clientX, e.clientY); if (!pt) return;
+  const d = pt.distanceTo(pen.pos);
+  if (d < 0.35) return;
+  const p = pen.p + (raw - pen.p) * (e.pointerType === 'pen' ? 0.5 : 0.15);
+  const s = pen.s;
+  /* 땅 위의 줄기: 반쯤 묻힌 굵은 마디 */
+  segment(pen.pos, pt, 0.07 + (pen.p + p) / 2 * 0.36, pen.color, s.id);
+  const along = _v2.subVectors(pt, pen.pos).normalize().clone();
+  pen.acc += d;
+  const gap = 1.1 + 1.9 * p;         // 세게 누른 곳은 듬성듬성, 대신 크게
+  while (pen.acc >= gap) {
+    pen.acc -= gap; pen.side = -pen.side;
+    /* 선의 옆쪽으로 기울어 솟는다: 약할수록 많이 눕는다 */
+    const side = new THREE.Vector3(-along.z, 0, along.x).multiplyScalar(pen.side).addScaledVector(along, rnd(-0.6, 0.6)).normalize();
+    const tilt = 0.2 + (1 - p) * 1.05 + rnd(-0.15, 0.15);
+    const dir = side.multiplyScalar(Math.sin(tilt)).addScaledVector(UP, Math.cos(tilt));
+    const at = pen.pos.clone().lerp(pt, Math.random()); at.y = 0.05;
+    sprout(s, at, dir, clamp(p * rnd(0.8, 1.1), 0, 1), 0, rnd(0.15, 1.0));
+  }
+  pen.pos.copy(pt); pen.p = p;
+  $('meter').textContent = e.pointerType === 'pen' ? 'P ' + e.pressure.toFixed(2) : 'V ' + p.toFixed(2);
+}
+function startStroke(e) {
+  const pt = groundPoint(e.clientX, e.clientY); if (!pt) return;
+  const s = { id: ++strokeSeq, pal: SEASONS[seasonIx], alive: true };
+  strokes.push(s); $('undo').disabled = false;
+  const pen = { s, pos: pt, sx: e.clientX, sy: e.clientY, t: e.timeStamp, p: 0.3, maxP: 0, acc: rnd(0, 0.8), screen: 0,
+    side: Math.random() < 0.5 ? -1 : 1, color: new THREE.Color(pick(s.pal.stem)), pen: e.pointerType === 'pen' };
+  if (pen.pen) { pen.p = pressureOf(e, pen); pen.maxP = pen.p; }
+  pens[e.pointerId] = pen;
+}
+stage.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  wakeAudio(); lastTouch = performance.now();
+  if (!hintGone) { hintGone = true; $('hint').classList.add('gone'); }
+  try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+  if (e.pointerType === 'pen') { penSeen = true; startStroke(e); return; }
+  if (e.pointerType === 'mouse') { if (e.button === 0) startStroke(e); else views.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
+  /* 손가락: 펜을 한 번이라도 쓴 기기에서는 시점만 움직인다. 펜이 없으면 한 손가락은 그리기, 두 손가락은 시점. */
+  if (!penSeen && views.size === 0 && Object.keys(pens).length === 0) { startStroke(e); return; }
+  if (!penSeen) {   // 두 번째 손가락이 닿으면 그리던 획을 시점 조작으로 바꾼다
+    for (const k of Object.keys(pens)) {
+      const pen = pens[k]; if (pen.pen) continue;
+      if (pen.screen < 12) { strokes = strokes.filter((s) => s !== pen.s); dropStroke(pen.s.id); $('undo').disabled = strokes.length === 0; }
+      views.set(Number(k), { x: pen.sx, y: pen.sy }); delete pens[k];
+    }
+  }
+  views.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pinch = 0;
+});
+stage.addEventListener('pointermove', (e) => {
+  const pen = pens[e.pointerId];
+  if (pen) {
+    if (e.pointerType === 'pen' && e.buttons === 0) return;
+    lastTouch = performance.now();
+    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+    if (list && list.length) for (const ev of list) addPoint(pen, ev); else addPoint(pen, e);
+    return;
+  }
+  const v = views.get(e.pointerId); if (!v) return;
+  lastTouch = performance.now();
+  if (views.size === 1) orbit(e.clientX - v.x, e.clientY - v.y);
+  v.x = e.clientX; v.y = e.clientY;
+  if (views.size >= 2) {
+    const a = [...views.values()], d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+    if (pinch > 0 && d > 0) zoom(pinch / d);
+    pinch = d;
+    if (!penSeen || views.size === 2) orbit((e.movementX || 0) * 0.5, (e.movementY || 0) * 0.5);
+  }
+  placeCamera();
+});
+function release(e) {
+  lastTouch = performance.now();
+  if (views.delete(e.pointerId)) { pinch = 0; return; }
+  const pen = pens[e.pointerId]; if (!pen) return;
+  delete pens[e.pointerId];
+  if (pen.screen < 5) {   // 콕 찍기: 그 자리에서 꽃 한 송이가 솟는다
+    const p = pen.pen ? pen.maxP : 0.6;
+    const at = pen.pos.clone(); at.y = 0.05;
+    const gr = sprout(pen.s, at, new THREE.Vector3(rnd(-0.2, 0.2), 1, rnd(-0.2, 0.2)), clamp(p, 0.15, 1), 1, 0);
+    if (gr) { gr.flower = true; gr.len *= 1.5; gr.left = gr.len; }
+  }
+}
+stage.addEventListener('pointerup', release);
+stage.addEventListener('pointercancel', release);
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
+stage.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); lastTouch = performance.now(); placeCamera(); }, { passive: false });
+
+/* ---------- 루프 ---------- */
+function tick(dt) {
+  for (let i = growers.length - 1; i >= 0; i--) if (!growStep(growers[i], dt)) growers.splice(i, 1);
+  for (let j = blooms.length - 1; j >= 0; j--) {
+    const b = blooms[j]; b.t = Math.min(1, b.t + dt / b.dur);
+    if (b.kind === 'leaf') poseLeaf(b, b.t);
+    else { poseFlower(b, b.t); if (!b.rung && b.t > 0.25) { b.rung = true; ping(b.pos.y, b.size); } }
+    if (b.t >= 1) {   // 다 펴졌으면 더 건드리지 않는다
+      const pool = b.kind === 'leaf' ? leaves : petals;
+      b.idx.forEach((i) => { if (i >= 0) pool.ref[i] = null; });
+      if (b.cidx && b.cidx[0] >= 0) centers.ref[b.cidx[0]] = null;
+      blooms.splice(j, 1);
+    }
+  }
+}
+function render() {
+  pools.forEach((p) => p.flush());
+  renderer.render(scene, camera);
+}
+let lastT = performance.now();
+function frame(t) {
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  uTime.value += dt;
+  tick(dt);
+  /* 손을 떼고 잠시 지나면 천천히 돈다 */
+  if (spinOn && Object.keys(pens).length === 0 && views.size === 0 && t - lastTouch > 3000) { cam.az += dt * 0.07; placeCamera(); }
+  render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* 자동 점검용 */
+window.__garden3d = { get growers() { return growers.length; }, get blooms() { return blooms.length; }, get strokes() { return strokes.length; },
+  get counts() { return pools.map((p) => p.count); }, cam, placeCamera };
+</script>
+</body>
+</html>
