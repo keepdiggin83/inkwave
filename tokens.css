@@ -1,0 +1,53 @@
+/* INKWAVE 공용 토큰. 네 페이지가 모두 이 파일을 읽는다.
+   --bg, --panel, --line, --text, --muted, --mint, --warn, --font-mono 는 캔버스 스크립트가 이름으로 읽으므로 이름을 바꾸지 않는다.
+   --mint 는 강조색의 이름일 뿐이고 지금 값은 호박색이다. */
+:root {
+  color-scheme: dark;
+
+  /* 잉크 남색 바탕에 호박색 강조 */
+  --bg: #141a2e; --panel: #1b2238; --panel-2: #242c47;
+  --line: #323b5a; --edge: #6672a0;
+  --text: #eceaf2; --muted: #a3a9c4;
+  --mint: #f4b860; --mint-hi: #f9cd8c; --warn: #f2607a;
+  --mint-dim: rgba(244, 184, 96, 0.35); --mint-fade: rgba(244, 184, 96, 0.75); --mint-none: rgba(244, 184, 96, 0);
+  --scrim: rgba(20, 26, 46, 0.88);
+  --shade: rgba(8, 11, 22, 0.5);
+
+  /* 건반과 리본 */
+  --key-white: #e4e2ec; --key-ink: #1b2238; --key-black: #343c5c;
+  --key-out: #8389a3; --key-out-ink: #0f1322; --key-black-out: #20273f; --grid-in: #4a557d;
+
+  /* SLING 블록 재질 */
+  --paper-fill: #e4e2ec; --paper-edge: #b1b0c2;
+  --wood-fill: #a9744a; --wood-edge: #6f4a2c;
+  --stone-fill: #8a90a8; --stone-edge: #5d647e;
+  --eraser-edge: #a83c50; --eraser-band: #3d6f8f; --sling-band: #7a84ad;
+
+  /* 역할 이름 */
+  --color-paper: var(--bg); --color-paper-2: var(--panel); --color-paper-3: var(--panel-2);
+  --color-ink: var(--text); --color-ink-2: var(--key-white); --color-muted: var(--muted);
+  --color-rule: var(--line); --color-edge: var(--edge);
+  --color-accent: var(--mint); --color-accent-ink: var(--bg); --color-focus: var(--mint);
+  --color-error: var(--warn); --color-success: var(--mint);
+
+  /* 글자 */
+  --font-body: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-outlier: var(--font-mono);
+  --display-weight: 700; --tracking-display: -0.02em; --tracking-wordmark: 0.32em;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --text-figure: 3.5rem;
+
+  /* 간격, 모양, 움직임 */
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px;
+  --control: 40px; --control-lg: 48px;
+  --radius-control: 8px; --radius-card: 12px; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: none;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+}
+@media (max-width: 60rem) { :root { --gutter: 24px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; --gap-columns: 16px; } }

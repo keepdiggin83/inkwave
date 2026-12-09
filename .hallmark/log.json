@@ -1,0 +1,26 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "site",
+  "shape": "Index-First",
+  "theme": "brand",
+  "axes": "dark/sans/mint",
+  "hero": "Index",
+  "nav": "none",
+  "footer": "none",
+  "imagery": "none",
+  "photos": [],
+  "entry": "index.html",
+  "fingerprint": "dark/sans/mint/index/ruled-list/pressure-line",
+  "sections": [
+   "Hero (wordmark, ruled list of three destinations, pressure line)"
+  ],
+  "signature": "an ink line across the foot that swells under pen pressure",
+  "waived": [
+   "77"
+  ],
+  "prompt": "redesign the launcher, the pen synthesizer and two pen-pressure games",
+  "date": "2026-12-09"
+ }
+]
