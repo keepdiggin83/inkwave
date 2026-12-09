@@ -10,12 +10,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
 /* Hallmark · shape: app screen · genre: atmospheric · theme: brand · redesign: full
- * paper: oklch(26% 0.03 190) · accent: oklch(85% 0.1 165) · display: Noto Sans KR · body: Noto Sans KR
+ * paper: oklch(22% 0.04 270) · accent: oklch(82% 0.12 75) · display: Noto Sans KR · body: Noto Sans KR
  * nav: kept, a top bar with the mode tabs · signature: the two-octave keybed filling the screen under the scope · states: start, playing, samples loading, samples failed
- * axes: dark/sans/mint · posture: restrained · contrast: pass · v2.0.0 */
+ * axes: dark/sans/amber · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V3 · weakest: V, the instrument shell stays; the settings left the bare page for one toolbar well and the readout became a meter row led by the note */
 /* Hallmark · finish-review: subagent · 8 findings · 8 resolved · gap: none */
-/* Hallmark · answered F4 · the mint fill on a segment marks the selected instrument, wave and curve, a state and not a second action; the one filled action is the start button in its dialog */
+/* Hallmark · answered F4 · the accent fill on a segment marks the selected instrument, wave and curve, a state and not a second action; the one filled action is the start button in its dialog */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -293,6 +293,8 @@ input[type="range"] { accent-color: var(--color-accent); width: 96px; }
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
+  var TOK = {}, rootCss = getComputedStyle(document.documentElement);
+  function tok(k) { return TOK[k] || (TOK[k] = rootCss.getPropertyValue('--' + k).trim()); }
   var NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
   var SCALES = { minor: [0,2,3,5,7,8,10], major: [0,2,4,5,7,9,11], pmin: [0,3,5,7,10], pmaj: [0,2,4,7,9], chroma: [0,1,2,3,4,5,6,7,8,9,10,11] };
   var SCALE_LABEL = { minor: 'minor', major: 'major', pmin: 'minor penta', pmaj: 'major penta', chroma: 'chromatic' };
@@ -680,10 +682,10 @@ input[type="range"] { accent-color: var(--color-accent); width: 96px; }
   function drawScope() {
     var w = scope._w, h = scope._h, i;
     sg.clearRect(0, 0, w, h);
-    sg.strokeStyle = '#2f4d4a'; sg.lineWidth = 1; sg.beginPath();
+    sg.strokeStyle = tok('line'); sg.lineWidth = 1; sg.beginPath();
     for (i = 1; i < 4; i++) { sg.moveTo(0, h * i / 4); sg.lineTo(w, h * i / 4); }
     sg.stroke();
-    sg.strokeStyle = '#8de3c1'; sg.lineWidth = 2; sg.beginPath();
+    sg.strokeStyle = tok('mint'); sg.lineWidth = 2; sg.beginPath();
     if (Synth.analyser) {
       Synth.analyser.getFloatTimeDomainData(wave);
       var start = 0;                              // 상승 영점에 맞춰 파형을 고정
@@ -699,7 +701,7 @@ input[type="range"] { accent-color: var(--color-accent); width: 96px; }
   function drawHist() {
     var w = hc._w, h = hc._h, now = performance.now(), span = 6000;
     hg.clearRect(0, 0, w, h);
-    [['q', 'rgba(141,227,193,.35)'], ['p', '#8de3c1']].forEach(function (k) {
+    [['q', tok('mint-dim')], ['p', tok('mint')]].forEach(function (k) {
       hg.strokeStyle = k[1]; hg.lineWidth = 1.5; hg.beginPath();
       var pen = false;
       for (var i = 0; i < hist.length; i++) {
