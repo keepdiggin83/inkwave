@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* 메인 화면: 신디사이저와 게임으로 가는 큰 버튼 두 개. 색은 두 페이지와 같은 청록 테마. */
+/* 메인 화면: 신디사이저와 게임으로 가는 큰 버튼들. 색은 두 페이지와 같은 청록 테마. */
 :root {
   color-scheme: dark;
   --bg: #142a29; --panel: #1a3433; --line: #2f4d4a; --text: #e6f2ec; --muted: #8fb0a6; --mint: #8de3c1;
@@ -23,7 +23,7 @@ body {
 header { text-align: center; }
 h1 { margin: 0; font: 500 40px/1.2 var(--font-body); letter-spacing: 0.32em; text-indent: 0.32em; }
 header p { margin: 12px 0 0; color: var(--muted); font-size: 15px; }
-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; width: 100%; max-width: 760px; }
+nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; width: 100%; max-width: 1100px; }
 nav a {
   flex: 1 1 280px; display: flex; flex-direction: column; gap: 10px; padding: 28px 26px; min-height: 180px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
@@ -50,6 +50,11 @@ nav .go { margin-top: auto; font-size: 14px; font-weight: 700; }
   <a href="glide.html">
     <span class="name">GLIDE</span>
     <span class="desc">필압으로 조종하는 미니 게임. 세게 누르면 위로, 힘을 빼면 아래로.</span>
+    <span class="go">게임하기 →</span>
+  </a>
+  <a href="sling.html">
+    <span class="name">SLING</span>
+    <span class="desc">필압으로 당기는 새총 게임. 세게 누를수록 잉크 방울이 멀리 날아가 지우개 탑을 무너뜨립니다.</span>
     <span class="go">게임하기 →</span>
   </a>
 </nav>
