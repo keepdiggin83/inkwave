@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>BELOW THE GAZE</title>
+<meta name="claude:search" content="BELOW THE GAZE는 펜 필압 하나로 조작하는 횡스크롤 잠입 러너 게임 프로토타입이다. 힘을 빼면 달리고 세게 누를수록 몸을 낮추며, 외눈 거인이 눈을 뜬 동안 바위 뒤에 숨어 동굴 출구까지 탈출한다. 어두운 동굴 배경의 HTML5 캔버스 게임으로, 펜이 없으면 끌기나 키보드로도 플레이할 수 있다.">
+<style>
+  html, body { margin: 0; height: 100%; background: #0f1416; overflow: hidden; overscroll-behavior: none; }
+  body { display: flex; align-items: center; justify-content: center; font-family: system-ui, sans-serif; color: #f0e3c4;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #wrap { position: relative; }
+  canvas { display: block; touch-action: none; }
+  .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; background: rgba(15, 20, 22, 0.9); text-align: center; padding: 16px; box-sizing: border-box; }
+  .overlay[hidden] { display: none; }
+  h1 { margin: 0; font-size: clamp(28px, 7vw, 64px); line-height: 1; letter-spacing: 0.02em; }
+  .sub { margin: 0 0 8px; color: #d9a95a; font-size: clamp(14px, 2.2vw, 20px); }
+  p { margin: 0; max-width: 34em; line-height: 1.5; font-size: clamp(13px, 1.8vw, 16px); color: rgba(240, 227, 196, 0.8); }
+  button { font: inherit; font-weight: 700; font-size: clamp(15px, 2.2vw, 20px); color: #1c2428; background: #f0e3c4; border: 0;
+    border-radius: 10px; padding: 12px 28px; min-width: 200px; cursor: pointer; touch-action: manipulation; }
+  button.ghost { background: transparent; color: #f0e3c4; border: 2px solid rgba(240, 227, 196, 0.4); }
+  button:disabled { opacity: 0.35; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  label { font-size: clamp(13px, 1.8vw, 16px); display: flex; gap: 8px; align-items: center; }
+  input[type=checkbox] { width: 20px; height: 20px; }
+  #pauseBtn { position: absolute; top: 1.5%; left: 50%; transform: translateX(-50%); min-width: 0; padding: 6px 16px;
+    background: rgba(240, 227, 196, 0.15); color: #f0e3c4; font-size: 14px; }
+  #pauseBtn[hidden] { display: none; }
+  #calPad { width: min(80%, 520px); height: 34%; border: 2px dashed rgba(240, 227, 196, 0.5); border-radius: 14px;
+    display: flex; align-items: center; justify-content: center; touch-action: none; font-size: 18px; }
+  #calTrack { width: min(80%, 520px); height: 14px; background: rgba(240, 227, 196, 0.15); border-radius: 7px; overflow: hidden; }
+  #calBar { height: 100%; width: 0; background: #b7cf9d; }
+  a.home { color: rgba(240, 227, 196, 0.7); font-size: 14px; }
+  #best { color: #d9a95a; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <button id="pauseBtn" hidden>Ⅱ 일시정지</button>
+
+  <div id="menu" class="overlay">
+    <h1>BELOW THE GAZE</h1>
+    <div class="sub">오디세우스: 외눈의 시선을 피해</div>
+    <p>펜의 힘을 빼면 달리고, 세게 누를수록 몸을 낮추고 느려집니다.<br>외눈이 뜬 동안에는 바위보다 낮게 숨어, 문이 닫히기 전에 출구로 나가세요.</p>
+    <div id="best"></div>
+    <button id="start">시작</button>
+    <div class="row">
+      <button id="calibrate" class="ghost">필압 보정</button>
+      <button id="sound" class="ghost">소리 켜짐</button>
+    </div>
+    <label><input type="checkbox" id="easy" checked> 쉬움 모드 (들키기까지 여유 0.55초, 문 45초)</label>
+    <a class="home" href="index.html">← 메인</a>
+  </div>
+
+  <div id="pause" class="overlay" hidden>
+    <h1>일시정지</h1>
+    <button id="resume">계속하기</button>
+    <div class="row">
+      <button id="restart" class="ghost">처음부터</button>
+      <button id="toMenu" class="ghost">메뉴로</button>
+    </div>
+  </div>
+
+  <div id="calib" class="overlay" hidden>
+    <div class="sub">필압 보정</div>
+    <p id="calMsg"></p>
+    <div id="calPad">여기를 누르세요</div>
+    <div id="calTrack"><div id="calBar"></div></div>
+    <div class="row">
+      <button id="calSave" disabled>저장</button>
+      <button id="calCancel" class="ghost">취소</button>
+    </div>
+  </div>
+</div>
+<script>
+/* BELOW THE GAZE - 필압 잠입 러너 프로토타입 (기획서 v0.1 + v0.2 보완)
+ * 윗부분(CONFIG ~ stepSim)은 DOM 없이 동작하는 순수 시뮬레이션이라 node 로 테스트할 수 있다. */
+(function (root) {
+  'use strict';
+  //<core> 여기부터 //</core> 까지는 DOM 없이 동작한다 (tests/gaze.test.js)
+
+  // ───────────────────────── 조정 가능한 상수 ─────────────────────────
+  const CONFIG = {
+    W: 960, H: 540, STEP: 1 / 60,
+    vmax: 240, hmin: 18, hmax: 72,
+    bodyW: 36,            // 엄폐 판정 폭
+    coverMargin: 2,       // h 가 cover 보다 이만큼 높아야 노출 (필압 떨림 여유)
+    pLow: 0.02, pHigh: 0.65,
+    gamma: 1.0,           // 필압 응답 곡선. 1 미만이면 약한 힘에 민감
+    tau: 0.040,           // 평활화 시정수(초)
+    stopSnap: 0.98,
+    rest: 2.8, warning: 0.65, watch: 2.2,
+    snores: 4,            // 휴식 한 번 동안의 코골이 횟수 = 남은 휴식 시간 표시 단위
+    firstWatchX: 150,     // 첫 감시는 시간이 아니라 위치로 시작
+    graceNormal: 0.40, graceEasy: 0.55,
+    exposureDecay: 1.0,   // 휴식 중에만 초당 감소. 감시 중에는 줄지 않는다
+    doorNormal: 30, doorEasy: 45,   // 출구가 닫히는 시간(초)
+    star3: 19.5, star2: 22,          // 별 등급 기준(초)
+  };
+
+  // [시작 x, 끝 x, 엄폐 높이]
+  const LEVEL = {
+    exitX: 3000,
+    segs: [
+      [0, 600, 86],
+      [600, 900, 72], [900, 1200, 48], [1200, 1500, 28],
+      [1500, 1700, 0],
+      [1700, 1800, 48], [1800, 1900, 64], [1900, 2000, 86], [2000, 2100, 64],
+      [2100, 2200, 48], [2200, 2300, 28], [2300, 2400, 40], [2400, 2500, 56],
+      [2500, 2600, 72],
+      [2600, 2800, 0],
+      [2800, 3100, 86],
+    ],
+  };
+
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  function minCover(level, x, bodyW) {
+    const a = x - bodyW / 2, b = x + bodyW / 2;
+    const segs = level.segs;
+    let m = Infinity;
+    for (let i = 0; i < segs.length; i++) {
+      if (segs[i][1] > a && segs[i][0] < b) m = Math.min(m, segs[i][2]);
+    }
+    if (a < segs[0][0]) m = Math.min(m, segs[0][2]);
+    if (b > segs[segs.length - 1][1]) m = Math.min(m, segs[segs.length - 1][2]);
+    return m === Infinity ? 0 : m;
+  }
+
+  function pSafe(cfg, cover) {
+    return clamp((cfg.hmax - cover) / (cfg.hmax - cfg.hmin), 0, 1);
+  }
+
+  function normalizePressure(raw, cfg) {
+    const n = clamp((raw - cfg.pLow) / (cfg.pHigh - cfg.pLow), 0, 1);
+    return Math.pow(n, cfg.gamma);
+  }
+
+  function createSim(cfg, level, easy) {
+    return {
+      cfg, level,
+      mode: 'RUNNING',            // RUNNING | CAPTURED | CLEAR | CLOSED
+      x: 40, p: 0, v: cfg.vmax, h: cfg.hmax,
+      cover: minCover(level, 40, cfg.bodyW),
+      exposed: false, exposure: 0, t: 0, stars: 0,
+      grace: easy ? cfg.graceEasy : cfg.graceNormal,
+      doorLimit: easy ? cfg.doorEasy : cfg.doorNormal,
+      watcher: { state: 'IDLE', t: 0, snore: -1 },  // IDLE | REST | WARNING | WATCH
+      events: [],
+    };
+  }
+
+  function setWatcher(s, state) {
+    s.watcher.state = state; s.watcher.t = 0; s.watcher.snore = -1;
+    s.events.push(state);
+  }
+
+  function snoresLeft(s) {
+    const c = s.cfg, w = s.watcher;
+    if (w.state === 'IDLE') return c.snores;
+    if (w.state !== 'REST') return 0;
+    return Math.max(0, Math.ceil((c.rest - w.t) / (c.rest / c.snores) - 1e-9));
+  }
+
+  function stepSim(s, target, dt) {
+    if (s.mode !== 'RUNNING') return;
+    const c = s.cfg, w = s.watcher;
+
+    // 1. 필압 평활화
+    s.p += (target - s.p) * (1 - Math.exp(-dt / c.tau));
+    if (target >= c.stopSnap && s.p >= c.stopSnap) s.p = 1;
+    if (target <= 0 && s.p < 0.005) s.p = 0;
+
+    // 2. 감시 상태, 속도, 자세
+    w.t += dt;
+    if (w.state === 'IDLE') {
+      if (s.x >= c.firstWatchX) setWatcher(s, 'WARNING');
+    } else if (w.state === 'REST') {
+      const idx = Math.floor(w.t / (c.rest / c.snores));
+      if (idx !== w.snore && idx < c.snores) { w.snore = idx; s.events.push('SNORE'); }
+      if (w.t >= c.rest) setWatcher(s, 'WARNING');
+    } else if (w.state === 'WARNING') {
+      if (w.t >= c.warning) setWatcher(s, 'WATCH');
+    } else if (w.t >= c.watch) {
+      setWatcher(s, 'REST');
+    }
+    s.v = c.vmax * (1 - s.p);
+    s.h = c.hmin + (c.hmax - c.hmin) * (s.v / c.vmax);
+
+    // 3. 이동, 엄폐 샘플링
+    s.x += s.v * dt;
+    s.cover = minCover(s.level, s.x, c.bodyW);
+
+    // 4. 노출. 발각이 출구 도달보다 우선
+    s.exposed = w.state === 'WATCH' && s.h > s.cover + c.coverMargin;
+    if (s.exposed) s.exposure += dt;
+    else if (w.state === 'REST' || w.state === 'IDLE') {
+      s.exposure = Math.max(0, s.exposure - c.exposureDecay * dt);
+    }
+    s.t += dt;
+    if (s.exposure >= s.grace) { s.mode = 'CAPTURED'; s.events.push('CAPTURED'); }
+    else if (s.x >= s.level.exitX) {
+      s.mode = 'CLEAR';
+      s.stars = s.t <= c.star3 ? 3 : s.t <= c.star2 ? 2 : 1;
+      s.events.push('CLEAR');
+    } else if (s.t >= s.doorLimit) { s.mode = 'CLOSED'; s.events.push('CLOSED'); }
+  }
+
+  const api = { CONFIG, LEVEL, minCover, pSafe, normalizePressure, createSim, stepSim, snoresLeft };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.BTG = api;
+  //</core>
+  if (typeof document === 'undefined') return;
+
+  // ───────────────────────── 여기부터 브라우저 전용 ─────────────────────────
+  const cfg = Object.assign({}, CONFIG);
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('game');
+  const ctx = canvas.getContext('2d');
+  const GROUND = 430, PLAYER_SX = 250;
+  const SLIDER_TOP = 120, SLIDER_BOT = 400;
+
+  // 저장 (실패해도 게임은 계속)
+  const store = { best: null, pHigh: null, muted: false, easy: true };
+  try { Object.assign(store, JSON.parse(localStorage.getItem('btg.v1') || '{}')); } catch (e) { /* 무시 */ }
+  const save = () => { try { localStorage.setItem('btg.v1', JSON.stringify(store)); } catch (e) { /* 무시 */ } };
+  if (typeof store.pHigh === 'number') cfg.pHigh = store.pHigh;
+
+  let app = 'MENU';          // MENU | CALIB | READY | RUNNING | PAUSED | RESULT
+  let sim = createSim(cfg, LEVEL, store.easy);
+  let prevX = sim.x, prevH = sim.h;
+  let target = 0, raw = 0;
+  let active = null, penSeen = false, penSamples = 0, penVaries = false, dragMode = false;
+  let keyMode = false, keyTarget = 0;
+  const keys = {};
+  let resultAt = 0, newBest = false, debug = false, stridePhase = 0, stepDist = 0, tickAcc = 0;
+  let readyMsg = '';
+
+  // ───────────── 오디오 (Web Audio 합성) ─────────────
+  let ac = null;
+  function audioUnlock() {
+    if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } }
+    if (ac && ac.state === 'suspended') ac.resume();
+  }
+  function tone(f0, f1, dur, type, gain, delay) {
+    if (!ac || store.muted) return;
+    const t = ac.currentTime + (delay || 0);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function cue(ev) {
+    if (ev === 'SNORE') tone(85, 55, 0.5, 'sawtooth', 0.05);
+    else if (ev === 'WARNING') { tone(660, 660, 0.12, 'square', 0.07); tone(880, 880, 0.16, 'square', 0.07, 0.16); }
+    else if (ev === 'WATCH') tone(140, 90, 0.6, 'sawtooth', 0.12);
+    else if (ev === 'REST') tone(300, 150, 0.3, 'sine', 0.06);
+    else if (ev === 'CAPTURED') { tone(400, 80, 0.7, 'sawtooth', 0.15); }
+    else if (ev === 'CLOSED') { tone(120, 40, 0.8, 'square', 0.12); }
+    else if (ev === 'CLEAR') [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.1, i * 0.12));
+  }
+
+  // ───────────── 화면 크기 ─────────────
+  function resize() {
+    const s = Math.min(window.innerWidth / cfg.W, window.innerHeight / cfg.H);
+    const cw = Math.floor(cfg.W * s), ch = Math.floor(cfg.H * s);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+    canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ───────────── 상태 전환 ─────────────
+  function show(id) {
+    ['menu', 'pause', 'calib'].forEach((k) => { $(k).hidden = k !== id; });
+    $('pauseBtn').hidden = !(app === 'RUNNING' || app === 'READY');
+  }
+  function resetRun() {
+    sim = createSim(cfg, LEVEL, store.easy);
+    prevX = sim.x; prevH = sim.h; target = 0; keyTarget = 0; stepDist = 0; newBest = false;
+  }
+  function toReady(msg) { app = 'READY'; readyMsg = msg; active = null; target = 0; show(null); }
+  function pause() {
+    if (app !== 'RUNNING' && app !== 'READY') return;
+    app = 'PAUSED'; active = null; target = 0; show('pause');
+  }
+  function finish() {
+    app = 'RESULT'; resultAt = performance.now(); active = null; show(null);
+    if (sim.mode === 'CLEAR' && (store.best === null || sim.t < store.best)) {
+      store.best = sim.t; newBest = true; save();
+    }
+  }
+
+  // ───────────── 입력 ─────────────
+  function logicalY(e) {
+    const r = canvas.getBoundingClientRect();
+    return ((e.clientY - r.top) / r.height) * cfg.H;
+  }
+  function readPointer(e) {
+    raw = e.pressure;
+    if (e.pointerType === 'pen' && !dragMode) {
+      penSamples++;
+      if (raw !== 0.5) penVaries = true;
+      // raw 가 계속 0.5 면 필압 미지원: 끌기 방식으로 전환
+      if (penSamples > 40 && !penVaries) dragMode = true;
+      target = normalizePressure(raw, cfg);
+    } else {
+      target = clamp((logicalY(e) - SLIDER_TOP) / (SLIDER_BOT - SLIDER_TOP), 0, 1);
+    }
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (e.pointerType === 'pen') penSeen = true;
+    else if (penSeen && e.pointerType === 'touch') return;   // 손바닥 무시
+    if (active !== null) return;                             // 다중 입력 무시
+    if (app === 'RESULT') {
+      if (performance.now() - resultAt < 700) return;
+      resetRun(); app = 'RUNNING'; show(null);
+    } else if (app === 'READY') { app = 'RUNNING'; show(null); }
+    else if (app !== 'RUNNING') return;
+    active = e.pointerId; keyMode = false;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+    readPointer(e);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== active) return;
+    const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    readPointer(list.length ? list[list.length - 1] : e);
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== active) return;
+    active = null; target = 0; raw = 0;                      // 정상 이탈 = 달리기
+  });
+  canvas.addEventListener('pointercancel', (e) => {
+    if (e.pointerId !== active) return;
+    active = null; pause();
+  });
+  canvas.addEventListener('lostpointercapture', (e) => {
+    if (e.pointerId !== active) return;                      // pointerup 뒤라면 이미 null
+    active = null; pause();
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  window.addEventListener('blur', pause);
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (e.code === 'KeyD') debug = !debug;
+    if (e.code === 'KeyP' || e.code === 'Escape') pause();
+    if (['ArrowDown', 'ArrowUp', 'KeyS', 'KeyW', 'Space'].includes(e.code)) {
+      e.preventDefault();
+      if (app === 'READY') app = 'RUNNING';
+      else if (app === 'RESULT' && performance.now() - resultAt > 700) { resetRun(); app = 'RUNNING'; }
+      keyMode = true;
+      show(app === 'RUNNING' ? null : app === 'PAUSED' ? 'pause' : app === 'MENU' ? 'menu' : app === 'CALIB' ? 'calib' : null);
+    }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  // ───────────── 메뉴 버튼 ─────────────
+  function syncMenu() {
+    $('easy').checked = !!store.easy;
+    $('sound').textContent = store.muted ? '소리 꺼짐' : '소리 켜짐';
+    $('best').textContent = store.best ? '최고 기록 ' + store.best.toFixed(1) + '초' : '';
+  }
+  $('start').addEventListener('click', () => {
+    audioUnlock(); store.easy = $('easy').checked; save();
+    resetRun(); toReady('화면에 펜을 대면 출발');
+  });
+  $('sound').addEventListener('click', () => { store.muted = !store.muted; save(); syncMenu(); });
+  $('easy').addEventListener('change', () => { store.easy = $('easy').checked; save(); });
+  $('pauseBtn').addEventListener('click', pause);
+  $('resume').addEventListener('click', () => { audioUnlock(); toReady('화면에 펜을 대면 계속'); });
+  $('restart').addEventListener('click', () => { resetRun(); toReady('화면에 펜을 대면 출발'); });
+  $('toMenu').addEventListener('click', () => { app = 'MENU'; syncMenu(); show('menu'); });
+
+  // 필압 보정: 편하게 세게 누른 값의 90% 를 최대로 삼는다
+  let calMax = 0, calPen = false, calVaries = false;
+  $('calibrate').addEventListener('click', () => {
+    app = 'CALIB'; calMax = 0; calPen = false; calVaries = false;
+    $('calBar').style.width = '0%';
+    $('calMsg').textContent = '아래 칸을 펜으로 편하게, 조금 세게 몇 번 눌러 보세요.';
+    $('calSave').disabled = true; show('calib');
+  });
+  const calPad = $('calPad');
+  const calRead = (e) => {
+    e.preventDefault();
+    if (e.pointerType !== 'pen') {
+      $('calMsg').textContent = '펜이 아닌 입력입니다. 게임에서는 화면을 위아래로 끌어 조절합니다.';
+      return;
+    }
+    calPen = true;
+    if (e.pressure !== 0.5) calVaries = true;
+    if (e.pressure > calMax) calMax = e.pressure;
+    $('calBar').style.width = Math.round(e.pressure * 100) + '%';
+    if (calVaries && calMax > 0.15) {
+      $('calSave').disabled = false;
+      $('calMsg').textContent = '가장 세게 누른 값 ' + Math.round(calMax * 100) + '%. 편했다면 저장하세요.';
+    } else if (!calVaries) {
+      $('calMsg').textContent = '필압 값이 변하지 않습니다. 이 기기에서는 끌기 방식으로 진행합니다.';
+    }
+  };
+  calPad.addEventListener('pointerdown', (e) => { try { calPad.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ } calRead(e); });
+  calPad.addEventListener('pointermove', (e) => { if (e.pressure > 0) calRead(e); });
+  calPad.addEventListener('pointerup', () => { $('calBar').style.width = '0%'; });
+  $('calSave').addEventListener('click', () => {
+    cfg.pHigh = clamp(calMax * 0.9, 0.15, 1); store.pHigh = cfg.pHigh; save();
+    app = 'MENU'; syncMenu(); show('menu');
+  });
+  $('calCancel').addEventListener('click', () => { app = 'MENU'; show('menu'); });
+
+  // ───────────── 프레임 루프: 고정 스텝 + 렌더 보간 ─────────────
+  let last = performance.now(), acc = 0;
+  function frame(now) {
+    const dtReal = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    if (app === 'RUNNING') {
+      if (keyMode && active === null) {
+        if (keys.Space) keyTarget = 1;
+        else if (keys.ArrowDown || keys.KeyS) keyTarget = clamp(keyTarget + 1.6 * dtReal, 0, 1);
+        else if (keys.ArrowUp || keys.KeyW) keyTarget = clamp(keyTarget - 1.6 * dtReal, 0, 1);
+        target = keyTarget;
+      }
+      acc += dtReal;
+      while (acc >= cfg.STEP && sim.mode === 'RUNNING') {
+        prevX = sim.x; prevH = sim.h;
+        stepSim(sim, target, cfg.STEP);
+        acc -= cfg.STEP;
+        stepDist += sim.v * cfg.STEP;
+        stridePhase += (sim.v * cfg.STEP) / 13;
+      }
+      // 발소리와 노출 경고음
+      const stride = 26 + 30 * (sim.v / cfg.vmax);
+      if (stepDist > stride) { stepDist = 0; tone(180, 90, 0.05, 'triangle', 0.025 + 0.05 * (sim.v / cfg.vmax)); }
+      if (sim.exposed) { tickAcc += dtReal; if (tickAcc > 0.09) { tickAcc = 0; tone(990, 990, 0.04, 'square', 0.05); } }
+      sim.events.forEach(cue); sim.events.length = 0;
+      if (sim.mode !== 'RUNNING') { acc = 0; finish(); }
+    } else { acc = 0; sim.events.length = 0; }
+    render(app === 'RUNNING' ? acc / cfg.STEP : 1, now / 1000);
+    requestAnimationFrame(frame);
+  }
+
+  // ───────────── 렌더 ─────────────
+  const C = {
+    bg0: '#1c2428', bg1: '#2a363b', ridge: '#232e33', rock: '#7c8474', rockD: '#666e60', rockL: '#8f9786',
+    ground: '#141b1e', cream: '#f0e3c4', amber: '#d9a95a', green: '#b7cf9d', red: '#e0705a',
+    skin: '#e9c08a', tunic: '#b0683f', face: '#6b5c4a', faceD: '#3a352c',
+  };
+  function rnd(i) { const x = Math.sin(i * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); }
+
+  function drawBackground(cam) {
+    const g = ctx.createLinearGradient(0, 0, 0, GROUND);
+    g.addColorStop(0, C.bg1); g.addColorStop(1, C.bg0);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cfg.W, cfg.H);
+    // 천장 종유석, 먼 능선 (시차)
+    ctx.fillStyle = C.bg0; ctx.beginPath(); ctx.moveTo(0, 0);
+    const o1 = cam * 0.15, w1 = 120, i0 = Math.floor(o1 / w1);
+    for (let i = i0; i <= i0 + 10; i++) ctx.lineTo(i * w1 - o1, 30 + rnd(i) * 70);
+    ctx.lineTo(cfg.W, 0); ctx.fill();
+    ctx.fillStyle = C.ridge; ctx.beginPath(); ctx.moveTo(0, GROUND);
+    const o2 = cam * 0.35, w2 = 160, j0 = Math.floor(o2 / w2);
+    for (let i = j0; i <= j0 + 8; i++) ctx.lineTo(i * w2 - o2, GROUND - 60 - rnd(i + 50) * 110);
+    ctx.lineTo(cfg.W, GROUND); ctx.fill();
+  }
+
+  function drawCyclops(time) {
+    const w = sim.watcher, cx = 640, cy = 165;
+    let open = 0;
+    if (w.state === 'WARNING') open = 0.15 + 0.55 * (w.t / cfg.warning);
+    else if (w.state === 'WATCH') open = 1;
+    const bob = w.state === 'WATCH' ? 0 : Math.sin(time * 2.2) * 3;
+    ctx.save(); ctx.translate(cx, cy + bob);
+    ctx.fillStyle = C.face; ctx.beginPath();
+    ctx.moveTo(-105, -70); ctx.lineTo(60, -95); ctx.lineTo(120, -40); ctx.lineTo(135, 70);
+    ctx.lineTo(80, 150); ctx.lineTo(-60, 160); ctx.lineTo(-125, 60); ctx.fill();
+    ctx.fillStyle = C.faceD; ctx.beginPath();
+    ctx.moveTo(-125, -75); ctx.lineTo(40, -120); ctx.lineTo(125, -65); ctx.lineTo(95, -40);
+    ctx.lineTo(-20, -62); ctx.lineTo(-100, -30); ctx.fill();
+    // 눈: 모양으로 상태 구별 (감은 선 / 실눈 / 뜬 눈)
+    if (open <= 0) {
+      ctx.strokeStyle = C.amber; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-50, 5); ctx.quadraticCurveTo(0, 18, 50, 5); ctx.stroke();
+    } else {
+      ctx.fillStyle = w.state === 'WATCH' ? '#f1c46c' : C.amber;
+      ctx.beginPath(); ctx.ellipse(0, 5, 58, 4 + 26 * open, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#1b1f1c';
+      ctx.beginPath(); ctx.ellipse(-12, 8, 6 + 5 * open, 3 + 20 * open, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = C.faceD; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-25, 95); ctx.lineTo(45, 90); ctx.stroke();
+    ctx.restore();
+
+    // 남은 휴식 = Z 개수
+    const left = snoresLeft(sim);
+    ctx.font = 'bold 26px system-ui, sans-serif'; ctx.textAlign = 'left';
+    for (let i = 0; i < cfg.snores; i++) {
+      ctx.fillStyle = i < left ? C.green : 'rgba(240,227,196,0.12)';
+      ctx.font = 'bold ' + (20 + i * 5) + 'px system-ui, sans-serif';
+      ctx.fillText('Z', 790 + i * 26, 122 - i * 11);
+    }
+    const label = { IDLE: '자는 중', REST: '자는 중', WARNING: '눈을 뜬다!', WATCH: '감시 중' }[w.state];
+    ctx.font = 'bold 20px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = w.state === 'WATCH' ? C.red : w.state === 'WARNING' ? C.amber : C.green;
+    ctx.fillText(label, 820, 158);
+    if (w.state === 'WARNING' || w.state === 'WATCH') {
+      const dur = w.state === 'WARNING' ? cfg.warning : cfg.watch;
+      ctx.fillStyle = 'rgba(240,227,196,0.15)'; ctx.fillRect(770, 168, 100, 6);
+      ctx.fillStyle = w.state === 'WATCH' ? C.red : C.amber;
+      ctx.fillRect(770, 168, 100 * (1 - w.t / dur), 6);
+    }
+  }
+
+  function drawGazeLight() {
+    // 통로 전체를 비추는 빛. 바위 뒤(바위보다 낮은 곳)만 그늘이다
+    const w = sim.watcher;
+    let a = 0;
+    if (w.state === 'WATCH') a = 0.2;
+    else if (w.state === 'WARNING') a = 0.05 * (w.t / cfg.warning);
+    if (a <= 0) return;
+    const g = ctx.createLinearGradient(0, 170, 0, GROUND);
+    g.addColorStop(0, 'rgba(241,196,108,' + a + ')');
+    g.addColorStop(1, 'rgba(241,196,108,' + a * 0.6 + ')');
+    ctx.fillStyle = g; ctx.beginPath();
+    ctx.moveTo(600, 170); ctx.lineTo(680, 170); ctx.lineTo(cfg.W + 400, GROUND); ctx.lineTo(-400, GROUND); ctx.fill();
+  }
+
+  function drawExit(cam) {
+    const x = LEVEL.exitX - cam + 30;
+    if (x < -80 || x > cfg.W + 80) return;
+    const top = GROUND - 150, wd = 76;
+    ctx.fillStyle = '#56736b'; ctx.beginPath();
+    ctx.moveTo(x - wd / 2 - 10, GROUND); ctx.lineTo(x - wd / 2 - 10, top + 40);
+    ctx.arc(x, top + 40, wd / 2 + 10, Math.PI, 0); ctx.lineTo(x + wd / 2 + 10, GROUND); ctx.fill();
+    ctx.save(); ctx.beginPath();
+    ctx.moveTo(x - wd / 2, GROUND); ctx.lineTo(x - wd / 2, top + 40);
+    ctx.arc(x, top + 40, wd / 2, Math.PI, 0); ctx.lineTo(x + wd / 2, GROUND); ctx.clip();
+    ctx.fillStyle = '#e2d199'; ctx.fillRect(x - wd / 2, top, wd, 150);
+    // 닫히는 돌문
+    const closed = clamp(sim.t / sim.doorLimit, 0, 1);
+    ctx.fillStyle = '#3c423c'; ctx.fillRect(x - wd / 2, top, wd, 150 * closed);
+    ctx.restore();
+  }
+
+  function drawRocks(cam) {
+    const segs = LEVEL.segs;
+    const all = [[segs[0][0] - 2000, segs[0][0], segs[0][2]]].concat(segs,
+      [[segs[segs.length - 1][1], segs[segs.length - 1][1] + 2000, segs[segs.length - 1][2]]]);
+    for (const [a, b, hgt] of all) {
+      if (hgt <= 0 || b - cam < -10 || a - cam > cfg.W + 10) continue;
+      const bw = 100;
+      for (let x = a; x < b; x += bw) {
+        const sx = x - cam, w = Math.min(bw, b - x);
+        if (sx > cfg.W || sx + w < 0) continue;
+        const i = Math.round(x / bw);
+        ctx.fillStyle = rnd(i) > 0.5 ? C.rock : C.rockD;
+        ctx.fillRect(sx, GROUND - hgt, w + 0.5, hgt);
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 1.5; ctx.beginPath();
+        ctx.moveTo(sx + 8, GROUND - hgt * (0.35 + rnd(i + 9) * 0.3));
+        ctx.lineTo(sx + w - 10, GROUND - hgt * (0.45 + rnd(i + 3) * 0.3)); ctx.stroke();
+      }
+      // 실제 판정 높이선
+      const sa = Math.max(a - cam, -10), sb = Math.min(b - cam, cfg.W + 10);
+      ctx.strokeStyle = C.rockL; ctx.lineWidth = 3; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(sa, GROUND - hgt); ctx.lineTo(sb, GROUND - hgt); ctx.stroke();
+    }
+  }
+
+  function playerPath(h, v, color, tunic) {
+    // 머리 꼭대기가 정확히 h 가 되는 도형 골격
+    const u = (h - cfg.hmin) / (cfg.hmax - cfg.hmin), L = (a, b) => a + (b - a) * u;
+    const hr = 7, hcy = h - hr;
+    const shx = L(6, 3), shy = Math.max(5, hcy - L(1, 10)), hcx = shx + L(10, 2);
+    const hipx = L(-18, -3), hipy = L(6, 34);
+    const sw = Math.sin(stridePhase) * L(3, 16) * Math.min(1, v / 60 + 0.15);
+    const lift = Math.max(0, Math.cos(stridePhase)) * L(1, 7) * Math.min(1, v / 60);
+    const lift2 = Math.max(0, -Math.cos(stridePhase)) * L(1, 7) * Math.min(1, v / 60);
+    const fbase = hipx + L(-16, 0);
+    const line = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, -y1); ctx.lineTo(x2, -y2); ctx.stroke(); };
+    const leg = (fx, fy) => {
+      const kx = (hipx + fx) / 2 + L(1, 6), ky = (hipy + fy) / 2 + L(2, 1);
+      ctx.beginPath(); ctx.moveTo(hipx, -hipy); ctx.lineTo(kx, -ky); ctx.lineTo(fx, -fy); ctx.stroke();
+    };
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = color; ctx.lineWidth = 5;
+    leg(fbase + sw, 2 + lift); leg(fbase - sw, 2 + lift2);
+    ctx.strokeStyle = tunic; ctx.lineWidth = 11; line(hipx, hipy, shx, shy);
+    ctx.strokeStyle = color; ctx.lineWidth = 4;
+    line(shx, shy, shx + L(12, 6) - sw * 0.5, Math.max(3, shy - L(5, 16)));
+    line(shx, shy, shx + L(8, -4) + sw * 0.5, Math.max(3, shy - L(6, 15)));
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(hcx, -hcy, hr, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawPlayer(h) {
+    const watching = sim.watcher.state === 'WATCH';
+    const coverY = GROUND - sim.cover;
+    ctx.save(); ctx.translate(PLAYER_SX, GROUND);
+    // 바위 뒤: 반투명 실루엣
+    ctx.globalAlpha = 0.5; playerPath(h, sim.v, C.cream, C.tunic);
+    // 바위 위로 나온 부분: 선명하게, 감시 중이면 경고색
+    ctx.globalAlpha = 1; ctx.beginPath(); ctx.rect(-60, -200, 120, 200 - sim.cover); ctx.clip();
+    const hot = watching && sim.exposed;
+    playerPath(h, sim.v, hot ? C.red : C.skin, hot ? '#f08a70' : C.tunic);
+    ctx.restore();
+
+    if (watching || sim.exposure > 0) {
+      const y = Math.min(GROUND - h, coverY) - 22;
+      ctx.font = 'bold 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+      if (watching) {
+        ctx.fillStyle = sim.exposed ? C.red : C.green;
+        ctx.fillText(sim.exposed ? '보인다! 더 눌러' : '숨음', PLAYER_SX, y - 12);
+      }
+      if (sim.exposure > 0) {
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(PLAYER_SX - 32, y - 4, 64, 8);
+        ctx.fillStyle = C.red; ctx.fillRect(PLAYER_SX - 32, y - 4, 64 * clamp(sim.exposure / sim.grace, 0, 1), 8);
+      }
+    }
+  }
+
+  function hintText() {
+    const x = sim.x, w = sim.watcher.state;
+    if (sim.t < 0.01 && app !== 'RUNNING') return '';
+    if (x < 150) return '펜을 떼면 달리고, 누르면 몸을 낮춘다';
+    if (x < 600) return w === 'WATCH' ? '높은 바위 뒤는 서 있어도 안전하다' : '눈을 뜨기 전에 소리와 눈 모양으로 알려 준다';
+    if (x < 1420) return '바위가 낮아진다. 머리가 바위 위로 나오지 않을 만큼만 눌러라';
+    if (x < 1500) return '앞은 숨을 곳이 없다. Z가 많이 남았을 때 달려라';
+    if (x < 1700) return '달려!';
+    if (x < 2520) return '필요한 만큼만 누르면 감시 중에도 더 빨리 간다';
+    if (x < 2600) return '마지막 빈 곳. Z가 많이 남았을 때 달려라';
+    return '출구로!';
+  }
+
+  function drawHUD() {
+    ctx.fillStyle = C.ground; ctx.fillRect(0, GROUND, cfg.W, cfg.H - GROUND);
+    ctx.fillStyle = '#6f6249'; ctx.fillRect(0, GROUND, cfg.W, 2);
+
+    // 위: 진행률, 문
+    ctx.font = 'bold 15px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = C.cream;
+    const prog = clamp((sim.x - 40) / (LEVEL.exitX - 40), 0, 1);
+    ctx.fillText('출구까지 ' + Math.round(prog * 100) + '%', 20, 28);
+    ctx.fillStyle = 'rgba(240,227,196,0.15)'; ctx.fillRect(20, 36, 200, 6);
+    ctx.fillStyle = C.cream; ctx.fillRect(20, 36, 200 * prog, 6);
+    const left = Math.max(0, sim.doorLimit - sim.t);
+    ctx.textAlign = 'right'; ctx.fillStyle = left < 8 ? C.red : C.cream;
+    ctx.fillText('문이 닫히기까지 ' + left.toFixed(1) + '초', cfg.W - 20, 28);
+    ctx.fillStyle = 'rgba(240,227,196,0.15)'; ctx.fillRect(cfg.W - 220, 36, 200, 6);
+    ctx.fillStyle = left < 8 ? C.red : C.amber; ctx.fillRect(cfg.W - 220, 36, 200 * (left / sim.doorLimit), 6);
+
+    // 아래: 필압 막대와 '이만큼 누르면 안전' 표시
+    const bx = 24, by = 478, bw = 280, bh = 14;
+    ctx.textAlign = 'left'; ctx.fillStyle = C.cream; ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.fillText('필압 ' + Math.round(sim.p * 100) + '%', bx, by - 10);
+    ctx.fillStyle = 'rgba(240,227,196,0.15)'; ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = C.green; ctx.fillRect(bx, by, bw * sim.p, bh);
+    const need = pSafe(cfg, sim.cover - cfg.coverMargin < 0 ? 0 : sim.cover);
+    if (sim.cover >= cfg.hmin && need > 0) {
+      ctx.fillStyle = C.amber; ctx.fillRect(bx + bw * need - 2, by - 5, 4, bh + 10);
+      ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = C.amber;
+      ctx.fillText('여기까지 누르면 숨는다', bx + Math.min(bw * need, bw - 130), by + bh + 20);
+    } else if (sim.cover < cfg.hmin) {
+      ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = C.red;
+      ctx.fillText('숨을 곳 없음', bx, by + bh + 20);
+    }
+    const u = sim.v / cfg.vmax;
+    const pose = u > 0.88 ? '전력 질주' : u > 0.6 ? '달리기' : u > 0.35 ? '숙여 걷기' : u > 0.02 ? '기어가기' : '정지';
+    ctx.textAlign = 'right'; ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = C.cream;
+    ctx.fillText(pose + '  ·  속도 ' + Math.round(u * 100) + '%', cfg.W - 60, by + 4);
+    ctx.textAlign = 'center'; ctx.font = '15px system-ui, sans-serif'; ctx.fillStyle = 'rgba(240,227,196,0.85)';
+    ctx.fillText(hintText(), cfg.W / 2 + 60, 524);
+
+    // 펜 필압이 없을 때: 끌기 슬라이더
+    if ((!penSeen || dragMode) && !keyMode) {
+      const sx = cfg.W - 28;
+      ctx.fillStyle = 'rgba(240,227,196,0.15)'; ctx.fillRect(sx - 3, SLIDER_TOP, 6, SLIDER_BOT - SLIDER_TOP);
+      ctx.fillStyle = C.green; ctx.beginPath();
+      ctx.arc(sx, SLIDER_TOP + (SLIDER_BOT - SLIDER_TOP) * sim.p, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(240,227,196,0.6)';
+      ctx.fillText('누른 채 아래로 = 세게', cfg.W - 12, SLIDER_BOT + 20);
+    }
+
+    if (debug) {
+      ctx.textAlign = 'left'; ctx.font = '12px ui-monospace, monospace'; ctx.fillStyle = '#9fe0ff';
+      const d = ['raw ' + raw.toFixed(3), 'p ' + sim.p.toFixed(3), 'v ' + sim.v.toFixed(1), 'h ' + sim.h.toFixed(1),
+        'cover ' + sim.cover, 'exposure ' + sim.exposure.toFixed(2) + '/' + sim.grace,
+        'state ' + sim.watcher.state + ' ' + sim.watcher.t.toFixed(2), 'x ' + sim.x.toFixed(0) + ' t ' + sim.t.toFixed(2),
+        'pHigh ' + cfg.pHigh.toFixed(2) + (dragMode ? ' drag' : '') + (keyMode ? ' key' : '')];
+      d.forEach((s, i) => ctx.fillText(s, 20, 64 + i * 15));
+    }
+  }
+
+  function drawOverlay(time) {
+    if (app !== 'READY' && app !== 'RESULT') return;
+    ctx.fillStyle = 'rgba(15,20,22,0.72)'; ctx.fillRect(0, 0, cfg.W, cfg.H);
+    ctx.textAlign = 'center'; ctx.fillStyle = C.cream;
+    if (app === 'READY') {
+      ctx.font = 'bold 38px system-ui, sans-serif'; ctx.fillText(readyMsg, cfg.W / 2, 230);
+      ctx.font = '19px system-ui, sans-serif'; ctx.fillStyle = 'rgba(240,227,196,0.85)';
+      ctx.fillText('힘을 빼면 빠르게 달리고, 세게 누를수록 몸을 낮추고 느려진다.', cfg.W / 2, 285);
+      ctx.fillText('외눈이 뜨면 바위보다 낮게. Z가 남아 있는 동안은 안전하다.', cfg.W / 2, 315);
+      ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = 'rgba(240,227,196,0.55)';
+      ctx.fillText('펜이 없으면: 누른 채 아래로 끌기  /  키보드 ↓ ↑ 스페이스', cfg.W / 2, 360);
+      return;
+    }
+    const title = { CAPTURED: '들켰다!', CLOSED: '문이 닫혔다', CLEAR: '탈출 성공!' }[sim.mode];
+    ctx.fillStyle = sim.mode === 'CLEAR' ? C.green : C.red;
+    ctx.font = 'bold 54px system-ui, sans-serif'; ctx.fillText(title, cfg.W / 2, 210);
+    ctx.fillStyle = C.cream; ctx.font = '20px system-ui, sans-serif';
+    if (sim.mode === 'CLEAR') {
+      ctx.font = '46px system-ui, sans-serif';
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i < sim.stars ? C.amber : 'rgba(240,227,196,0.18)';
+        ctx.fillText('★', cfg.W / 2 - 60 + i * 60, 275);
+      }
+      ctx.fillStyle = C.cream; ctx.font = '20px system-ui, sans-serif';
+      ctx.fillText(sim.t.toFixed(1) + '초' + (newBest ? '  ·  새 최고 기록!' : store.best ? '  ·  최고 ' + store.best.toFixed(1) + '초' : ''), cfg.W / 2, 320);
+      if (sim.stars < 3) {
+        ctx.font = '15px system-ui, sans-serif'; ctx.fillStyle = 'rgba(240,227,196,0.7)';
+        ctx.fillText('감시 중에도 필요한 만큼만 눌러 계속 움직이면 별이 늘어난다', cfg.W / 2, 350);
+      }
+    } else {
+      ctx.fillText(sim.mode === 'CAPTURED' ? '외눈이 뜬 동안에는 머리가 바위 위로 나오면 안 된다.'
+        : '멈춰 있는 시간이 길었다. 낮은 자세로 계속 움직여 보자.', cfg.W / 2, 265);
+    }
+    if (performance.now() - resultAt > 700) {
+      ctx.fillStyle = 'rgba(240,227,196,' + (0.6 + 0.4 * Math.sin(time * 4)) + ')';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.fillText('화면을 누르면 다시 시작', cfg.W / 2, 410);
+    }
+  }
+
+  function render(alpha, time) {
+    const s = canvas.width / cfg.W;
+    ctx.setTransform(s, 0, 0, s, 0, 0);
+    const px = prevX + (sim.x - prevX) * alpha;
+    const h = prevH + (sim.h - prevH) * alpha;
+    const cam = px - PLAYER_SX;
+    const shake = sim.watcher.state === 'WATCH' && app === 'RUNNING' ? Math.sin(time * 40) * 0.8 : 0;
+    ctx.save(); ctx.translate(0, shake);
+    drawBackground(cam);
+    drawCyclops(time);
+    drawGazeLight();
+    drawExit(cam);
+    drawRocks(cam);
+    drawPlayer(h);
+    ctx.restore();
+    drawHUD();
+    drawOverlay(time);
+  }
+
+  // 테스트와 디버깅용 노출
+  root.BTG.debug = { get sim() { return sim; }, get app() { return app; }, setTarget: (v) => { keyMode = true; keyTarget = v; } };
+  syncMenu(); show('menu');
+  requestAnimationFrame(frame);
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+</body>
+</html>
