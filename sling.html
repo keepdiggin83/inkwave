@@ -69,6 +69,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
     <button id="prev" type="button" aria-label="이전 단계">◀</button>
     <button id="next" type="button" aria-label="다음 단계">▶</button>
     <button id="retry" type="button">다시</button>
+    <button id="char" type="button">캐릭터</button>
     <button id="range" type="button">필압 범위 <b id="rangeLabel">보통</b></button>
     <a href="index.html">메인</a>
   </div>
@@ -95,6 +96,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
 </div>
 
 <script src="vendor/matter.min.js"></script>
+<script src="charpaint.js"></script>
 <script>
 (function () {
   'use strict';
@@ -118,6 +120,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
     rangeIx = (rangeIx + 1) % RANGES.length; save('sling.range', String(rangeIx)); showRange();
   });
   showRange();
+  /* 내 캐릭터: 그림판에서 그린 그림이 방울을 대신한다(물리 몸체는 그대로 원) */
+  $('char').addEventListener('click', function () { InkChar.open({ game: 'sling', theme: 'teal' }); });
 
   /* ---------- 세계 (가로 1280 × 세로 720 단위, 화면에 맞춰 확대) ---------- */
   var WW = 1280, WH = 720, GROUND = 620;
@@ -440,13 +444,15 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
 
   /* ---------- 그리기 ---------- */
   function rr(x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
-  function drawBlob(x, y, r, vx, vy) {
-    /* 속도 방향으로 살짝 늘어난 잉크 방울 */
+  function drawBlob(x, y, r, vx, vy, rot) {
+    /* 속도 방향으로 살짝 늘어난 잉크 방울. 내 캐릭터를 쓰면 그림이 몸체가 구르는 만큼 돈다 */
     var sp = Math.sqrt(vx * vx + vy * vy), st = Math.min(0.35, sp * 0.015);
     g.save(); g.translate(x, y); g.rotate(Math.atan2(vy, vx));
     g.fillStyle = C.mint;
     g.globalAlpha = 0.18; g.beginPath(); g.arc(0, 0, r * 1.8, 0, 6.2832); g.fill();
-    g.globalAlpha = 1; g.beginPath(); g.ellipse(0, 0, r * (1 + st), r * (1 - st * 0.6), 0, 0, 6.2832); g.fill();
+    g.globalAlpha = 1;
+    if (InkChar.active('sling')) { g.restore(); InkChar.draw(g, 'sling', x, y, r, { rot: rot || 0 }); return; }
+    g.beginPath(); g.ellipse(0, 0, r * (1 + st), r * (1 - st * 0.6), 0, 0, 6.2832); g.fill();
     g.restore();
     g.fillStyle = C.bg; g.beginPath(); g.arc(x + r * 0.35, y - r * 0.25, r * 0.22, 0, 6.2832); g.fill();
   }
@@ -527,12 +533,15 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
     }
     if (aiming) drawBlob(pp.x, pp.y, DROP_R, 0, 0);
     band(forkL);
-    if (drop) drawBlob(drop.position.x, drop.position.y, DROP_R * dropInfo.scale, drop.velocity.x, drop.velocity.y);
+    if (drop) drawBlob(drop.position.x, drop.position.y, DROP_R * dropInfo.scale, drop.velocity.x, drop.velocity.y, drop.angle);
 
     /* 남은 방울 */
     var spare = dropsLeft - (aiming ? 1 : 0);
     g.fillStyle = C.mint;
-    for (var k = 0; k < spare; k++) { g.globalAlpha = 0.7; g.beginPath(); g.arc(ANCHOR.x - 50 - k * 26, GROUND - 11, 10, 0, 6.2832); g.fill(); }
+    for (var k = 0; k < spare; k++) {
+      if (InkChar.draw(g, 'sling', ANCHOR.x - 50 - k * 26, GROUND - 11, 10, { alpha: 0.75 })) continue;
+      g.globalAlpha = 0.7; g.beginPath(); g.arc(ANCHOR.x - 50 - k * 26, GROUND - 11, 10, 0, 6.2832); g.fill();
+    }
     g.globalAlpha = 1;
 
     /* 조각 */
@@ -554,7 +563,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
   var lastT = performance.now(), acc = 0;
   function frame(t) {
     acc += Math.min(100, t - lastT); lastT = t;
-    while (acc >= STEP) { if (state !== 'ready') step(); acc -= STEP; }
+    while (acc >= STEP) { if (state !== 'ready' && !InkChar.isOpen()) step(); acc -= STEP; }
     if (state === 'aim' && pull.active) pull.level = heldLevel();
     draw(t);
     requestAnimationFrame(frame);

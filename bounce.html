@@ -61,6 +61,8 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:inherit;font-size:10px;color:var(--ink);padding:0;
 }
 .skin i{display:block;width:18px;height:22px;border-radius:50%}
+.skin canvas{display:block;width:26px;height:26px}
+.skin.mine i{background:transparent;border:1.5px dashed var(--ink)}
 .skin[aria-pressed="true"]{border-color:var(--ink)}
 .skin:disabled{opacity:.45;cursor:default}
 .primary{
@@ -86,6 +88,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
   <div class="tools">
     <button class="tool" id="btnSound" type="button">소리 켬</button>
     <button class="tool" id="btnSet" type="button">필압 보정</button>
+    <button class="tool" id="btnChar" type="button">캐릭터</button>
     <a class="tool" href="index.html">메인</a>
   </div>
 
@@ -116,6 +119,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
   </div>
 </div>
 
+<script src="charpaint.js"></script>
 <script>
 //<core>  DOM에 의존하지 않는 규칙·물리·레벨 생성 (node 검증 스크립트가 이 구간만 읽는다)
 const W=360,H=640,G=1000,R=12,DT=1/120,VXMAX=260,AIM_PX=100,LAND_PAD=6,SPRING_H=330,SPECIAL_FROM_M=300;
@@ -362,14 +366,32 @@ function renderSkins(){
   SKINS.forEach((s,i)=>{
     const b=document.createElement('button');b.type='button';b.className='skin';
     const open=save.stars>=s.need;
-    b.disabled=!open;b.setAttribute('aria-pressed',String(save.skin===i));
+    b.disabled=!open;b.setAttribute('aria-pressed',String(save.skin===i&&!InkChar.active('bounce')));
     b.setAttribute('aria-label',s.n+' 스킨'+(open?'':' (별 '+s.need+'개 필요)'));
     const dot=document.createElement('i');dot.style.background=s.c;
     const cap=document.createElement('span');cap.textContent=open?s.n:'★'+s.need;
     b.append(dot,cap);
-    b.addEventListener('click',()=>{save.skin=i;persist();renderSkins();});
+    b.addEventListener('click',()=>{save.skin=i;InkChar.setActive('bounce',false);persist();renderSkins();});
     box.append(b);
   });
+  // 내 그림: 그림이 없거나 이미 쓰는 중이면 그림판을 열고, 있으면 고른다
+  const on=InkChar.active('bounce'),b=document.createElement('button');
+  b.type='button';b.className='skin mine';b.setAttribute('aria-pressed',String(on));
+  b.setAttribute('aria-label',InkChar.has()?(on?'내 그림 고쳐 그리기':'내 그림 쓰기'):'내 캐릭터 그리기');
+  let pic;
+  if(InkChar.has()){pic=document.createElement('canvas');pic.width=pic.height=52;pic.getContext('2d').drawImage(InkChar.canvas,0,0,52,52);}
+  else pic=document.createElement('i');
+  const cap=document.createElement('span');cap.textContent=InkChar.has()?'내 그림':'그리기';
+  b.append(pic,cap);
+  b.addEventListener('click',()=>{
+    if(InkChar.has()&&!on){InkChar.setActive('bounce',true);renderSkins();}
+    else openPaint();
+  });
+  box.append(b);
+}
+function openPaint(){
+  abortPointer();paused=true;
+  InkChar.open({game:'bounce',theme:'paper',face:true,onClose:()=>{paused=!$('setup').hidden;renderSkins();}});
 }
 
 /* ---------- 입력 ---------- */
@@ -518,7 +540,9 @@ function drawPlayer(){
   const rx=13*kx,ry=16*ky,cy=fy-ry;
   ctx.fillStyle='rgba(46,59,54,0.14)';ctx.beginPath();ctx.ellipse(x,fy+1,rx*0.9,2.5,0,0,Math.PI*2);
   if(pl.on) ctx.fill();
-  ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,cy,rx,ry,0,0,Math.PI*2);ctx.fill();
+  // 내 그림을 쓰면 타원 대신 그림을 같은 찌그러짐으로 그린다. 표정은 그림판에서 켰을 때만 얹는다
+  if(InkChar.draw(ctx,'bounce',x,cy,14.5,{sx:rx/14.5,sy:ry/14.5})){if(!InkChar.face()) return;}
+  else{ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,cy,rx,ry,0,0,Math.PI*2);ctx.fill();}
   const ex=4.5*kx,ey=cy-2*ky,lx=look*2;
   ctx.fillStyle=C.paper;
   ctx.beginPath();ctx.arc(x-ex+lx,ey,2.1,0,Math.PI*2);ctx.arc(x+ex+lx,ey,2.1,0,Math.PI*2);ctx.fill();
@@ -606,6 +630,7 @@ function calShow(){
   pad.textContent=cal.step===0?'① 가볍게 1초 누르기':cal.step===1?'② 편안하게 세게 1초 누르기':'보정 완료 · 다시 하려면 누르기';
 }
 function median(a){const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1];}
+$('btnChar').addEventListener('click',openPaint);
 $('btnSet').addEventListener('click',()=>{abortPointer();paused=true;cal.step=0;$('calMsg').textContent='내 손에 맞는 힘 범위를 두 번의 누르기로 맞춥니다. 세게 누를 필요는 없어요.';calShow();$('setup').hidden=false;});
 $('btnCalClose').addEventListener('click',()=>{$('setup').hidden=true;paused=false;});
 $('btnCalReset').addEventListener('click',()=>{save.pLow=0.05;save.pHigh=0.65;persist();cal.step=0;$('calMsg').textContent='기본값(0.05 ~ 0.65)으로 되돌렸습니다.';calShow();});
