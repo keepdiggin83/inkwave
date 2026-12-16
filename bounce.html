@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>INK BOUNCE</title>
+<title>바운스 점프</title>
 <meta name="claude:search" content="INK BOUNCE는 펜 필압으로 점프 높이를 정하는 세로형 무한 상승 점프 게임입니다. 발판 위에서 펜을 꾹 누르고 좌우로 조준한 뒤 떼면 잉크 방울이 튀어 오르고, 별을 모으며 최고 높이 기록에 도전합니다. 모눈종이 공책 위에 잉크로 그린 듯한 미니멀 그래픽이며, 마우스와 터치는 길게 누르는 방식으로 플레이합니다. 필압 게임, 캐주얼 점프 액션, 와콤 펜 태블릿 게임.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
@@ -84,7 +84,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 </head>
 <body>
 <div id="stage">
-  <canvas id="cv" aria-label="INK BOUNCE 게임 화면. 펜을 누르고 좌우로 조준한 뒤 떼면 점프합니다."></canvas>
+  <canvas id="cv" aria-label="바운스 점프 게임 화면. 펜을 누르고 좌우로 조준한 뒤 떼면 점프합니다."></canvas>
   <div class="tools">
     <button class="tool" id="btnSound" type="button">소리 켬</button>
     <button class="tool" id="btnSet" type="button">필압 보정</button>
@@ -582,7 +582,7 @@ function drawTrajectory(){
   text(Math.round(c.eff*100)+'%',gx+5,gy-7,'11px '+FB,C.leaf,'center');
 }
 function drawHUD(){
-  text('INK BOUNCE',12,24,'700 17px '+FD,C.ink);
+  text('바운스 점프',12,24,'700 17px '+FD,C.ink);
   ctx.fillStyle=C.star;starPath(18,40,6);ctx.fill();
   text(String(runStars),28,45,'700 15px '+FD,C.ink);
   text('BEST '+Math.max(save.best,Math.floor(maxY/10))+'m',W-12,24,'13px '+FB,'rgba(46,59,54,0.6)','right');
