@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>INKWAVE</title>
+<title>WACOM INK PLAY</title>
 <meta name="claude:search" content="INKWAVE v0.1 프로토타입. 펜 태블릿의 필압으로 연주하는 단음 펜 신디사이저로, 2옥타브 건반을 펜으로 짚는 STYLO 모드와 연속 음높이를 긋는 RIBBON 모드가 있다. 필압이 음량과 필터 밝기를 바꾸고, 파형·스케일·필압 커브를 고를 수 있으며, 필압·기울기·이벤트 간격·오디오 지연을 보여 주는 입력 진단 패널이 붙어 있다. 짙은 청록 바탕에 민트색 파형이 흐르는 스타일로폰풍 웹 악기.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -152,7 +152,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 </head>
 <body>
 <header class="top">
-  <h1 class="logo"><a href="index.html" style="color:inherit;text-decoration:none" title="메인으로">INKWAVE</a></h1>
+  <h1 class="logo"><a href="index.html" style="color:inherit;text-decoration:none" title="메인으로">WACOM INK PLAY</a></h1>
   <nav class="modes" id="modes" aria-label="연주 모드">
     <button type="button" id="mode-stylo" data-v="stylo" aria-pressed="true">STYLO</button>
     <button type="button" id="mode-ribbon" data-v="ribbon" aria-pressed="false">RIBBON</button>
@@ -870,7 +870,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   });
   $('dReset').addEventListener('click', function () { resetStats(); });
   $('dCopy').addEventListener('click', function () {
-    var lines = ['INKWAVE v0.1 입력 진단', new Date().toISOString(), navigator.userAgent, ''];
+    var lines = ['WACOM INK PLAY v0.1 입력 진단', new Date().toISOString(), navigator.userAgent, ''];
     penRows().concat(audRows()).forEach(function (r) { lines.push(r[0] + ': ' + r[1]); });
     var text = lines.join('\n'), btn = $('dCopy'), ta = $('dText');
     function fallback() { ta.hidden = false; ta.value = text; ta.focus(); ta.select(); btn.textContent = '아래 텍스트를 복사하세요'; }
