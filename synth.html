@@ -195,7 +195,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
     <select id="scale">
       <option value="minor">MINOR</option><option value="major">MAJOR</option>
       <option value="pmin">MINOR PENTA</option><option value="pmaj">MAJOR PENTA</option>
-      <option value="chroma">CHROMATIC</option>
+      <option value="chroma" selected>CHROMATIC</option>
     </select>
   </div>
   <div class="ctl"><span class="lbl">OCT</span>
@@ -324,7 +324,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
   function sampleSet() { var s = S.samp && SAMPLES[S.samp]; return s && s.state === 'ready' ? s : null; }
   function tone() { var s = sampleSet(); return s ? s.tone : (TONES[S.wave] || PLAIN); }
   var FIXED_Q = 0.7;            // 필압 미지원 입력의 고정 음량
-  var S = { mode: 'stylo', samp: null, wave: 'triangle', root: 0, scale: 'minor', oct: 3, gamma: 1, glide: true, snap: false, tiltVib: false, touch: false, vol: 0.5 };
+  var S = { mode: 'stylo', samp: null, wave: 'triangle', root: 0, scale: 'chroma', oct: 3, gamma: 1, glide: true, snap: false, tiltVib: false, touch: false, vol: 0.5 };
 
   /* ================= Synth Engine ================= */
   var Synth = {
