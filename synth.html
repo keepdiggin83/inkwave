@@ -53,6 +53,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   background: none; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; min-height: 34px;
   letter-spacing: 0.06em; font-size: 12px; cursor: pointer; white-space: nowrap;
 }
+.home { position: relative; z-index: 6; display: inline-flex; align-items: center; color: inherit; text-decoration: none; margin-left: -6px; }
+.home:hover, .home:focus-visible { border-color: var(--mint); color: var(--mint); }
 .chip[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
 #audioBtn::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 7px; }
 #audioBtn.on::before { background: var(--mint); }
@@ -153,6 +155,7 @@ input[type="range"] { accent-color: var(--mint); width: 110px; }
 <body>
 <header class="top">
   <h1 class="logo"><a href="index.html" style="color:inherit;text-decoration:none" title="메인으로">악기연주</a></h1>
+  <a class="chip home" id="homeBtn" href="index.html">← 메인</a>
   <nav class="modes" id="modes" aria-label="연주 모드">
     <button type="button" id="mode-stylo" data-v="stylo" aria-pressed="true">STYLO</button>
     <button type="button" id="mode-ribbon" data-v="ribbon" aria-pressed="false">RIBBON</button>
