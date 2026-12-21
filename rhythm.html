@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>리듬 게임 채보 제작</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* 레이아웃: 위에서 아래로 네 단계(음원 → 박자 → 미리 보기 → 내보내기)를 한 줄로 쌓은 작업 페이지. 색은 slash.html 과 같은 밤 테마. */
+:root{
+  color-scheme: dark;
+  --night:#12141A; --wash:#1F2430; --paper:#ECE6D6; --ink:#1A1C22; --seal:#DB4A30; --gold:#DDB75C; --mist:#9199AB;
+  --line:rgba(236,230,214,.16);
+  --font-display:"Black Han Sans","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --font-body:"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--night);color:var(--paper);font-family:var(--font-body);font-size:15px;line-height:1.6;padding:28px 16px 60px}
+main{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header h1{margin:0;font-family:var(--font-display);font-weight:400;font-size:34px;line-height:1.1}
+header h1 span{color:var(--seal)}
+header p{margin:8px 0 0;color:var(--mist);max-width:62ch}
+section{background:var(--wash);border:1.5px solid var(--line);border-radius:6px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:12px}
+section[aria-disabled="true"]{opacity:.45;pointer-events:none}
+h2{margin:0;font-family:var(--font-display);font-weight:400;font-size:21px}
+h2 small{font-family:var(--font-body);font-size:13px;color:var(--mist);margin-left:8px}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--mist)}
+input[type=number],input[type=text],select{
+  font:inherit;font-size:15px;color:var(--paper);background:var(--night);border:1.5px solid var(--line);border-radius:4px;padding:6px 8px;width:118px;
+}
+input[type=text]{width:190px}
+input[type=file]{font:inherit;color:var(--mist);max-width:100%}
+input[type=range]{width:150px;accent-color:var(--seal)}
+.check{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--paper);cursor:pointer}
+.check input{width:16px;height:16px;accent-color:var(--seal)}
+button{font:inherit;font-size:14px;color:var(--paper);background:transparent;border:1.5px solid var(--line);border-radius:4px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--paper)}
+button.primary{background:var(--seal);border-color:var(--seal);font-family:var(--font-display);font-size:17px;padding:8px 18px}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.seg{display:flex}
+.seg button{border-radius:0;margin-left:-1.5px}
+.seg button:first-child{border-radius:4px 0 0 4px;margin-left:0}
+.seg button:last-child{border-radius:0 4px 4px 0}
+.seg button[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.status{margin:0;font-size:13.5px;color:var(--gold);min-height:1.6em}
+.status.err{color:var(--seal)}
+.hint{margin:0;font-size:13px;color:var(--mist);max-width:70ch}
+.counts{display:flex;gap:18px;font-size:13px;color:var(--mist)}
+.counts b{font-family:var(--font-display);font-weight:400;font-size:20px;color:var(--paper);margin-right:4px;font-variant-numeric:tabular-nums}
+canvas{display:block;width:100%;height:200px;background:var(--night);border:1.5px solid var(--line);border-radius:4px;touch-action:none;cursor:pointer}
+.files{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.files a{color:var(--gold)}
+.files span{color:var(--mist);font-size:13px;margin-left:8px}
+a{color:var(--gold)}
+progress{width:100%;height:8px;accent-color:var(--seal)}
+progress[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>리듬 게임 <span>채보 제작</span></h1>
+    <p>음원 파일을 분석해 하·중·상 채보를 만들고, 게임이 읽는 파일로 내보냅니다. 음원은 이 기기 안에서만 처리하며 어디로도 보내지 않습니다.</p>
+  </header>
+
+  <section id="s1">
+    <h2>1. 음원 <small>사용할 구간을 정하고 분석합니다</small></h2>
+    <div class="row">
+      <label class="field" for="file">음원 파일 (mp3, wav, m4a 등)<input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac"></label>
+    </div>
+    <div class="row">
+      <label class="field" for="segStart">시작 (초)<input type="number" id="segStart" min="0" step="0.1" value="0"></label>
+      <label class="field" for="segLen">길이 (초)<input type="number" id="segLen" min="10" step="1" value="90"></label>
+      <button class="primary" id="analyzeBtn" type="button" disabled>분석하기</button>
+    </div>
+    <p class="status" id="st1" role="status">음원 파일을 고르세요.</p>
+  </section>
+
+  <section id="s2" aria-disabled="true">
+    <h2>2. 박자와 노트 <small>값을 바꾸면 채보가 바로 다시 만들어집니다</small></h2>
+    <div class="row">
+      <label class="field" for="bpm">BPM<input type="number" id="bpm" min="40" max="260" step="0.01"></label>
+      <label class="field" for="beat0">첫 박 위치 (밀리초)<input type="number" id="beat0" step="1"></label>
+      <button id="half" type="button">BPM ÷2</button>
+      <button id="dbl" type="button">BPM ×2</button>
+      <button id="shift" type="button" title="첫 박을 반 박 옮깁니다">반 박 밀기</button>
+      <button id="reest" type="button">다시 추정</button>
+    </div>
+    <div class="row">
+      <label class="check" for="grid"><input type="checkbox" id="grid" checked> 노트를 박자 격자에 맞추기</label>
+      <label class="field" for="dens">노트 양 <span id="densV">100%</span><input type="range" id="dens" min="50" max="160" step="5" value="100"></label>
+      <button id="reseed" type="button">배치 다시 섞기</button>
+    </div>
+    <div class="counts" id="counts"></div>
+    <p class="hint">미리 듣기에서 박자 소리가 음악과 어긋나면 BPM이나 첫 박 위치를 고치세요. 템포가 변하는 곡은 격자 맞추기를 끄면 소리가 나는 순간에 그대로 노트를 놓습니다.</p>
+  </section>
+
+  <section id="s3" aria-disabled="true">
+    <h2>3. 미리 보기 <small>위 띠를 누르면 그 위치로 이동합니다</small></h2>
+    <div class="row">
+      <button class="primary" id="play" type="button">재생</button>
+      <div class="seg" id="lvSeg" role="group" aria-label="미리 볼 난이도">
+        <button type="button" data-l="0" aria-pressed="false">하</button>
+        <button type="button" data-l="1" aria-pressed="true">중</button>
+        <button type="button" data-l="2" aria-pressed="false">상</button>
+      </div>
+      <label class="check" for="tickN"><input type="checkbox" id="tickN" checked> 노트 소리</label>
+      <label class="check" for="tickB"><input type="checkbox" id="tickB"> 박자 소리</label>
+    </div>
+    <canvas id="view"></canvas>
+  </section>
+
+  <section id="s4" aria-disabled="true">
+    <h2>4. 내보내기</h2>
+    <div class="row">
+      <label class="field" for="sid">파일 이름 (영문 소문자, 숫자, -)<input type="text" id="sid" maxlength="32" placeholder="예: night-rain" autocomplete="off"></label>
+      <label class="field" for="sname">곡 제목<input type="text" id="sname" maxlength="40" autocomplete="off"></label>
+      <label class="field" for="scredit">표기 (선택)<input type="text" id="scredit" maxlength="60" placeholder="예: 작곡 홍길동" autocomplete="off"></label>
+      <label class="field" for="qual">음질<select id="qual">
+        <option value="64">64kbps 모노 (가장 작음)</option>
+        <option value="96" selected>96kbps 스테레오</option>
+        <option value="128">128kbps 스테레오</option>
+      </select></label>
+    </div>
+    <div class="row">
+      <button class="primary" id="tryBtn" type="button">게임에서 시험해 보기</button>
+      <button class="primary" id="exportBtn" type="button">파일 만들기</button>
+      <button id="clearDraft" type="button">시험 곡 지우기</button>
+    </div>
+    <progress id="prog" max="1" value="0" hidden></progress>
+    <p class="status" id="st4" role="status"></p>
+    <ul class="files" id="files"></ul>
+    <p class="hint">음원은 고른 음질의 mp3로 다시 만든 뒤 암호화해 <code>.bin</code> 파일에 담습니다. 파일 주소를 열어도 재생되지 않지만, 푸는 열쇠가 게임 스크립트에 들어 있어 완전한 차단은 아닙니다.</p>
+  </section>
+</main>
+
+<script src="vendor/lame.min.js"></script>
+<script>
+"use strict";
+const SR=44100, HOP=441, NFFT=1024, FPS=SR/HOP;
+const PACK_SECRET='inkslash:paper-and-ink:v1';   // slash.html 과 같아야 한다
+/* 난이도별 노트 고르기·배치 수치. 방향 수와 특수 노트 비율은 slash.html 의 LEVELS 와 맞춘다. */
+const LEVELS=[
+  {key:'하', cardinal:true,  dot:.10, pair:0,   bomb:0,   perBeat:.60, off:0,   rate:1.2, minGap:.40},
+  {key:'중', cardinal:false, dot:.07, pair:.14, bomb:.05, perBeat:.95, off:.55, rate:1.9, minGap:.22},
+  {key:'상', cardinal:false, dot:.05, pair:.16, bomb:.11, perBeat:1.30,off:.85, rate:2.6, minGap:.16},
+];
+const FIELD={x:5.4,yTop:-2.5,yBot:2.8}, STROKE_L=1.5;
+const $=id=>document.getElementById(id);
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const S={src:null, seg:null, env:null, sm:null, dur:0, bpm:120, beat0:0, grid:true, dens:1, seed:1, charts:[[],[],[]], lv:1, pack:null, packSig:''};
+
+function status(id,text,err){ const el=$(id); el.textContent=text; el.classList.toggle('err',!!err); }
+function enable(id,on){ $(id).setAttribute('aria-disabled',on?'false':'true'); }
+
+/* ---------- 1. 음원 열기와 분석 ---------- */
+$('file').addEventListener('change',async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  stopPlay(); status('st1','음원을 읽는 중…');
+  try{
+    const ab=await f.arrayBuffer();
+    S.src=await new OfflineAudioContext(2,1,SR).decodeAudioData(ab);
+  }catch(err){ S.src=null; $('analyzeBtn').disabled=true; status('st1','이 파일은 읽을 수 없어요. mp3나 wav 파일로 다시 시도하세요.',true); return; }
+  const d=S.src.duration;
+  $('segStart').value=0; $('segLen').value=Math.floor(d<=150?d:120);
+  $('analyzeBtn').disabled=false;
+  const base=f.name.replace(/\.[^.]+$/,'');
+  if(!$('sname').value) $('sname').value=base.slice(0,40);
+  if(!$('sid').value) $('sid').value=base.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32);
+  status('st1','전체 길이 '+d.toFixed(1)+'초. 구간을 확인하고 분석하기를 누르세요.');
+});
+$('analyzeBtn').addEventListener('click',async()=>{
+  if(!S.src) return;
+  stopPlay();
+  const start=clamp(+$('segStart').value||0,0,Math.max(0,S.src.duration-10));
+  const len=clamp(+$('segLen').value||90,5,S.src.duration-start);
+  $('segStart').value=start; $('segLen').value=Math.round(len*10)/10;
+  status('st1','구간을 잘라 내는 중…'); await tick();
+  const oc=new OfflineAudioContext(2,Math.round(len*SR),SR), bs=oc.createBufferSource(), g=oc.createGain();
+  bs.buffer=S.src; bs.connect(g); g.connect(oc.destination);
+  const fin=start>0?.6:.02, fout=start+len<S.src.duration-.1?2.5:.05;
+  g.gain.setValueAtTime(0,0); g.gain.linearRampToValueAtTime(1,fin);
+  g.gain.setValueAtTime(1,Math.max(fin,len-fout)); g.gain.linearRampToValueAtTime(0,len);
+  bs.start(0,start,len);
+  S.seg=await oc.startRendering(); S.dur=S.seg.duration; S.pack=null;
+  status('st1','소리가 시작되는 지점을 찾는 중…'); await tick();
+  const L=S.seg.getChannelData(0), R=S.seg.getChannelData(1), mono=new Float32Array(L.length);
+  for(let i=0;i<L.length;i++) mono[i]=(L[i]+R[i])*.5;
+  S.env=onsetEnvelope(mono); S.sm=blur(S.env);
+  status('st1','박자를 추정하는 중…'); await tick();
+  estimate();
+  enable('s2',true); enable('s3',true); enable('s4',true);
+  status('st1','분석 완료: '+S.dur.toFixed(1)+'초 구간, 추정 BPM '+S.bpm+'. 아래에서 미리 듣고 고치세요.');
+  S.pos=0; rebuild();
+});
+
+function fftTables(n){
+  const rev=new Uint32Array(n), cos=new Float32Array(n/2), sin=new Float32Array(n/2), bits=Math.log2(n);
+  for(let i=0;i<n;i++){ let r=0; for(let b=0;b<bits;b++) r|=((i>>b)&1)<<(bits-1-b); rev[i]=r; }
+  for(let i=0;i<n/2;i++){ cos[i]=Math.cos(2*Math.PI*i/n); sin[i]=Math.sin(2*Math.PI*i/n); }
+  return {rev,cos,sin};
+}
+/* 스펙트럼 플럭스: 프레임마다 직전보다 커진 주파수 성분만 더해, 소리가 새로 시작되는 순간에 솟는 곡선을 만든다. */
+function onsetEnvelope(x){
+  const n=NFFT, T=fftTables(n), win=new Float32Array(n), re=new Float32Array(n), im=new Float32Array(n);
+  for(let i=0;i<n;i++) win[i]=.5-.5*Math.cos(2*Math.PI*i/(n-1));
+  const frames=Math.max(1,Math.floor((x.length-n)/HOP)), flux=new Float32Array(frames), low=new Float32Array(frames);
+  let prev=new Float32Array(n/2), cur=new Float32Array(n/2);
+  for(let f=0;f<frames;f++){
+    const o=f*HOP;
+    for(let i=0;i<n;i++){ re[T.rev[i]]=x[o+i]*win[i]; im[i]=0; }
+    for(let size=2;size<=n;size<<=1){
+      const h=size>>1, st=n/size;
+      for(let i=0;i<n;i+=size) for(let j=0,k=0;j<h;j++,k+=st){
+        const c=T.cos[k], s=-T.sin[k], a=i+j, b=a+h, tr=re[b]*c-im[b]*s, ti=re[b]*s+im[b]*c;
+        re[b]=re[a]-tr; im[b]=im[a]-ti; re[a]+=tr; im[a]+=ti;
+      }
+    }
+    let sum=0, lo=0;
+    for(let k=1;k<n/2;k++){ const m=Math.log1p(Math.sqrt(re[k]*re[k]+im[k]*im[k])*4); cur[k]=m; const d=m-prev[k]; if(d>0){ sum+=d; if(k<=5) lo+=d; } }
+    flux[f]=f<3?0:sum; low[f]=f<3?0:lo; const t=prev; prev=cur; cur=t;
+  }
+  // 주변 평균을 빼서 배경 소리에 묻히지 않게 한다
+  const env=new Float32Array(frames), W=Math.round(FPS*.4); let acc=0;
+  const pre=new Float64Array(frames+1); for(let i=0;i<frames;i++) pre[i+1]=pre[i]+flux[i];
+  for(let i=0;i<frames;i++){ const a=Math.max(0,i-W), b=Math.min(frames,i+W+1); const v=flux[i]-(pre[b]-pre[a])/(b-a); env[i]=v>0?v:0; if(env[i]>acc) acc=env[i]; }
+  if(acc>0) for(let i=0;i<frames;i++) env[i]/=acc;
+  S.low=blur(low);   // 약 200Hz 아래(킥·베이스)의 플럭스: 정박과 엇박을 가리는 데 쓴다
+  return env;
+}
+function blur(e){ const o=new Float32Array(e.length), k=[.06,.24,.4,.24,.06]; for(let i=0;i<e.length;i++){ let s=0; for(let j=-2;j<=2;j++){ const q=i+j; if(q>=0&&q<e.length) s+=e[q]*k[j+2]; } o[i]=s; } return o; }
+const frameTime=f=>(f*HOP+NFFT*.5)/SR;          // 프레임 번호 → 구간 안의 시각(초)
+const timeFrame=t=>(t*SR-NFFT*.5)/HOP;
+function at(a,x){ if(x<0||x>=a.length-1) return 0; const i=Math.floor(x), f=x-i; return a[i]*(1-f)+a[i+1]*f; }
+
+/* 박자 추정: 자기상관으로 대략의 BPM을 고른 뒤, 그 근처에서 박자 격자를 곡 전체에 대 보아 가장 잘 맞는 BPM과 첫 박을 찾는다. */
+function combScore(period,ph){
+  const sm=S.sm, n=sm.length; let a=0, b=0, c=0;
+  for(let x=ph;x<n-1;x+=period){ a+=at(sm,x); b+=at(sm,x+period*.5); c++; }
+  return c?(a+.4*b)/c:0;
+}
+function bestPhase(period){
+  let best=-1, bp=0; for(let ph=0;ph<period;ph+=.5){ const v=combScore(period,ph); if(v>best){ best=v; bp=ph; } }
+  // 킥과 베이스는 대개 정박에 온다. 반 박 옆의 저음이 뚜렷이 더 세면 그쪽을 정박으로 본다.
+  let a=0, b=0; for(let x=bp;x<S.low.length-1;x+=period){ a+=at(S.low,x); b+=at(S.low,x+period*.5); }
+  if(b>a*1.25) bp=(bp+period*.5)%period;
+  return {score:best,ph:bp};
+}
+function estimate(){
+  const sm=S.sm, n=sm.length, maxLag=Math.min(420,n>>1), ac=new Float32Array(maxLag+2);
+  for(let lag=8;lag<=maxLag;lag++){ let s=0; for(let i=0;i+lag<n;i++) s+=sm[i]*sm[i+lag]; ac[lag]=s/(n-lag); }
+  let coarse=120, cb=-1;
+  for(let b=60;b<=200;b+=.5){
+    const lag=FPS*60/b, pr=Math.exp(-.5*Math.pow(Math.log2(b/120)/.8,2));
+    const v=(at(ac,lag)+.5*at(ac,lag*2)+.25*at(ac,lag*4))*pr;
+    if(v>cb){ cb=v; coarse=b; }
+  }
+  let best={score:-1,ph:0}, bb=coarse;
+  for(let b=coarse*.97;b<=coarse*1.03;b+=.02){ const r=bestPhase(FPS*60/b); if(r.score>best.score){ best=r; bb=b; } }
+  const rb=Math.round(bb);
+  if(Math.abs(bb-rb)<.3){ const r=bestPhase(FPS*60/rb); if(r.score>=best.score*.985){ best=r; bb=rb; } }
+  S.bpm=Math.round(bb*100)/100; setBeat0(frameTime(best.ph));
+  $('bpm').value=S.bpm;
+}
+function setBeat0(t){ const p=60/S.bpm; t=((t%p)+p)%p; S.beat0=t; $('beat0').value=Math.round(t*1000); }
+function refit(){ const r=bestPhase(FPS*60/S.bpm); setBeat0(frameTime(r.ph)); }
+
+/* ---------- 2. 채보 만들기 ---------- */
+function rng32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function peakIn(t,w){ const a=Math.max(0,Math.floor(timeFrame(t-w))), b=Math.min(S.env.length-1,Math.ceil(timeFrame(t+w))); let m=0; for(let i=a;i<=b;i++) if(S.env[i]>m) m=S.env[i]; return m; }
+function pct(arr,q){ if(!arr.length) return 0; const s=Float32Array.from(arr).sort(); return s[Math.min(s.length-1,Math.floor(q*s.length))]; }
+function pickTimes(lv){
+  const out=[], T0=1.2, T1=S.dur-.4;
+  const take=(cands,k)=>{ cands.sort((a,b)=>b.w-a.w); for(let i=0;i<Math.min(k,cands.length);i++) out.push(cands[i]); };
+  if(S.grid){
+    const half=30/S.bpm, steps=[];
+    for(let s=Math.ceil((T0-S.beat0)/half);;s++){ const t=S.beat0+s*half; if(t>T1) break; steps.push({t,on:((s%2)+2)%2===0,str:peakIn(t,half*.25)}); }
+    const floor=.12*pct(steps.map(x=>x.str),.9);
+    for(let i=0;i<steps.length;i+=16){
+      const win=steps.slice(i,i+16), c=[];
+      for(const x of win){ const w=x.str*(x.on?1:lv.off); if(x.str>floor&&w>0) c.push({t:x.t,w}); }
+      take(c,Math.round(lv.perBeat*8*S.dens*win.length/16));
+    }
+  }else{
+    const e=S.env, peaks=[];
+    for(let f=3;f<e.length-3;f++){ const v=e[f]; if(v>0&&v>=e[f-1]&&v>e[f+1]&&v>=e[f-2]&&v>=e[f+2]&&v>=e[f-3]&&v>=e[f+3]){ const t=frameTime(f); if(t>=T0&&t<=T1) peaks.push({t,w:v}); } }
+    const floor=.1*pct(peaks.map(x=>x.w),.9);
+    for(let a=T0;a<T1;a+=4){ const c=peaks.filter(x=>x.t>=a&&x.t<a+4&&x.w>floor).map(x=>({t:x.t,w:x.w})); take(c,Math.round(lv.rate*4*S.dens*Math.min(4,T1-a)/4)); }
+  }
+  out.sort((a,b)=>a.t-b.t);
+  const kept=[];   // 너무 붙은 노트는 약한 쪽을 버린다
+  for(const x of out){ const p=kept[kept.length-1]; if(p&&x.t-p.t<lv.minGap-.001){ if(x.w>p.w) kept[kept.length-1]=x; } else kept.push(x); }
+  return kept.map(x=>x.t);
+}
+/* 방향과 위치: 직전 획이 끝난 자리에서 반대로 되돌아오도록 잇는다 (slash.html 의 makeChart 와 같은 규칙). 결과 행: [밀리초, x×100, y×100, 방향, 종류] */
+function place(times,lv,li){
+  const r=rng32(S.seed*7919+li*131+17), beat=S.grid?60/S.bpm:.5, rows=[];
+  const dvec=k=>[Math.cos(k*Math.PI/4),Math.sin(k*Math.PI/4)], inF=(x,y)=>Math.abs(x)<=FIELD.x&&y>=FIELD.yTop&&y<=FIELD.yBot;
+  const row=(t,x,y,dir,kind)=>rows.push([Math.round(t*1000),Math.round(x*100),Math.round(y*100),dir,kind]);
+  let prev=null;
+  for(let i=0;i<times.length;i++){
+    const t=times[i], gap=prev?(t-prev.t)/beat:99, next=i+1<times.length?(times[i+1]-t)/beat:99;
+    let dir;
+    if(prev&&gap<=1.02){ const base=(prev.dir+4)%8, q=r(); dir=lv.cardinal?(q<.8?base:(base+(r()<.5?2:6))%8):(q<.5?base:(base+(r()<.5?1:7))%8); }
+    else dir=lv.cardinal?Math.floor(r()*4)*2:Math.floor(r()*8);
+    const d=dvec(dir); let x,y;
+    if(prev&&gap<=2.02){ const pd=dvec(prev.dir), j=(r()*2-1)*1.3; x=prev.x+pd[0]*STROKE_L+d[0]*STROKE_L-d[1]*j; y=prev.y+pd[1]*STROKE_L+d[1]*STROKE_L+d[0]*j; }
+    else{ x=(r()*2-1)*4.4; y=-1.9+r()*4; }
+    x=clamp(x,-FIELD.x,FIELD.x); y=clamp(y,FIELD.yTop,FIELD.yBot);
+    let kind=0, done=false;
+    if(gap>=.98&&r()<lv.dot) kind=1;
+    if(kind===0&&gap>=.98&&next>=.98&&r()<lv.pair){
+      const ax=x-d[0]*.98, ay=y-d[1]*.98, bx=x+d[0]*.98, by=y+d[1]*.98;
+      if(inF(ax,ay)&&inF(bx,by)){ row(t,ax,ay,dir,0); row(t,bx,by,dir,0); prev={t,dir,x:bx,y:by}; done=true; }
+    }
+    if(!done){ row(t,x,y,dir,kind); prev={t,dir,x,y}; }
+    if(gap>=.98&&r()<lv.bomb){ const sg=r()<.5?1:-1, bx=x-d[1]*2.3*sg, by=y+d[0]*2.3*sg; if(inF(bx,by)) row(t,bx,by,0,2); }
+  }
+  return rows;
+}
+function rebuild(){
+  if(!S.env) return;
+  S.charts=LEVELS.map((lv,i)=>place(pickTimes(lv),lv,i));
+  const box=$('counts'); box.textContent='';
+  LEVELS.forEach((lv,i)=>{ const d=document.createElement('div'), b=document.createElement('b'); b.textContent=S.charts[i].filter(r=>r[4]!==2).length; d.append(b,document.createTextNode(lv.key+' 노트')); box.append(d); });
+  if(playing) resched();
+  draw();
+}
+$('bpm').addEventListener('change',()=>{ const v=+$('bpm').value; if(v>=40&&v<=260){ S.bpm=v; setBeat0(S.beat0); rebuild(); } });
+$('beat0').addEventListener('change',()=>{ setBeat0((+$('beat0').value||0)/1000); rebuild(); });
+$('half').addEventListener('click',()=>{ if(S.bpm/2>=40){ S.bpm=Math.round(S.bpm*50)/100; $('bpm').value=S.bpm; refit(); rebuild(); } });
+$('dbl').addEventListener('click',()=>{ if(S.bpm*2<=260){ S.bpm=Math.round(S.bpm*200)/100; $('bpm').value=S.bpm; refit(); rebuild(); } });
+$('shift').addEventListener('click',()=>{ setBeat0(S.beat0+30/S.bpm); rebuild(); });
+$('reest').addEventListener('click',()=>{ estimate(); rebuild(); });
+$('grid').addEventListener('change',()=>{ S.grid=$('grid').checked; rebuild(); });
+$('dens').addEventListener('input',()=>{ S.dens=+$('dens').value/100; $('densV').textContent=$('dens').value+'%'; rebuild(); });
+$('reseed').addEventListener('click',()=>{ S.seed++; rebuild(); });
+
+/* ---------- 3. 미리 보기 ---------- */
+const cv=$('view'), cx=cv.getContext('2d');
+const WIN=8;      // 아래 창에 보이는 초
+let pctx=null, psrc=null, playing=false, playT0=0, schedTo=0, ptimer=null, nodes=[];
+S.pos=0;
+function playPos(){ return playing?clamp(pctx.currentTime-playT0,0,S.dur):S.pos; }
+function click(when,f,v){ const o=pctx.createOscillator(), g=pctx.createGain(); o.type='square'; o.frequency.value=f; g.gain.setValueAtTime(v,when); g.gain.exponentialRampToValueAtTime(.0001,when+.035); o.connect(g); g.connect(pctx.destination); o.start(when); o.stop(when+.05); nodes.push(o); if(nodes.length>400) nodes.splice(0,200); }
+function pump(){
+  if(!playing) return;
+  const now=pctx.currentTime-playT0, to=now+.2;
+  if($('tickN').checked){ let last=-1; for(const r of S.charts[S.lv]){ const t=r[0]/1000; if(r[4]!==2&&t>=schedTo&&t<to&&t!==last){ click(playT0+t,1700,.16); last=t; } } }
+  if($('tickB').checked&&S.grid){ const p=60/S.bpm; for(let k=Math.ceil((schedTo-S.beat0)/p);;k++){ const t=S.beat0+k*p; if(t>=to) break; if(t>=schedTo) click(playT0+t,880,.1); } }
+  schedTo=to;
+  if(now>=S.dur) stopPlay(true);
+}
+function resched(){ for(const o of nodes){ try{o.stop()}catch(e){} } nodes=[]; schedTo=pctx.currentTime-playT0+.03; }
+function startPlay(){
+  if(!S.seg) return;
+  if(!pctx) pctx=new (window.AudioContext||window.webkitAudioContext)();
+  pctx.resume();
+  if(S.pos>=S.dur-.2) S.pos=0;
+  psrc=pctx.createBufferSource(); psrc.buffer=S.seg; const g=pctx.createGain(); g.gain.value=.8; psrc.connect(g); g.connect(pctx.destination);
+  const when=pctx.currentTime+.08; psrc.start(when,S.pos); playT0=when-S.pos; schedTo=S.pos; playing=true;
+  $('play').textContent='정지'; ptimer=setInterval(pump,40); pump();
+}
+function stopPlay(end){
+  if(!playing) return;
+  S.pos=end?0:playPos(); playing=false; clearInterval(ptimer);
+  try{psrc.stop()}catch(e){} for(const o of nodes){ try{o.stop()}catch(e){} } nodes=[];
+  $('play').textContent='재생'; draw();
+}
+$('play').addEventListener('click',()=>{ playing?stopPlay():startPlay(); });
+$('lvSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; S.lv=+b.dataset.l; for(const x of $('lvSeg').children) x.setAttribute('aria-pressed',x===b?'true':'false'); if(playing) resched(); draw(); });
+cv.addEventListener('pointerdown',e=>{
+  if(!S.env) return; const r=cv.getBoundingClientRect(), fx=(e.clientX-r.left)/r.width, y=e.clientY-r.top;
+  const was=playing; if(was) stopPlay();
+  S.pos = y<44 ? clamp(fx*S.dur,0,S.dur) : clamp(viewStart()+fx*WIN,0,S.dur);
+  if(was) startPlay(); else draw();
+});
+function viewStart(){ return clamp(playPos()-WIN*.25,0,Math.max(0,S.dur-WIN)); }
+function draw(){
+  const dpr=Math.min(window.devicePixelRatio||1,2), W=cv.clientWidth, H=cv.clientHeight;
+  if(cv.width!==Math.round(W*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
+  cx.setTransform(dpr,0,0,dpr,0,0); cx.clearRect(0,0,W,H);
+  if(!S.env) return;
+  const pos=playPos(), v0=viewStart(), OH=40, e=S.env, rows=S.charts[S.lv];
+  // 위 띠: 곡 전체
+  cx.fillStyle='rgba(236,230,214,.35)';
+  for(let x=0;x<W;x++){ const a=Math.floor(x/W*e.length), b=Math.max(a+1,Math.floor((x+1)/W*e.length)); let m=0; for(let i=a;i<b;i++) if(e[i]>m) m=e[i]; cx.fillRect(x,OH-m*OH*.9,1,m*OH*.9); }
+  cx.fillStyle='rgba(219,74,48,.8)'; for(const r of rows){ if(r[4]!==2) cx.fillRect(r[0]/1000/S.dur*W,OH-4,1,4); }
+  cx.strokeStyle='#DDB75C'; cx.lineWidth=1.5; cx.strokeRect(v0/S.dur*W,1,WIN/S.dur*W,OH-2);
+  cx.fillStyle='rgba(236,230,214,.16)'; cx.fillRect(0,OH+3,W,1);
+  // 아래 창: 8초
+  const Y0=OH+8, MH=H-Y0-6, X=t=>(t-v0)/WIN*W;
+  if(S.grid){ const p=30/S.bpm; for(let k=Math.ceil((v0-S.beat0)/p);;k++){ const t=S.beat0+k*p; if(t>v0+WIN) break; cx.fillStyle=((k%2)+2)%2===0?'rgba(236,230,214,.28)':'rgba(236,230,214,.1)'; cx.fillRect(X(t),Y0,1,MH); } }
+  cx.fillStyle='rgba(145,153,171,.55)'; cx.beginPath(); cx.moveTo(0,Y0+MH);
+  for(let x=0;x<=W;x+=1){ const f=timeFrame(v0+x/W*WIN); cx.lineTo(x,Y0+MH-at(e,f)*MH*.75); }
+  cx.lineTo(W,Y0+MH); cx.fill();
+  const sz=13;
+  for(const r of rows){
+    const t=r[0]/1000; if(t<v0-.2||t>v0+WIN+.2) continue;
+    const x=X(t), y=Y0+18+(r[2]/100-FIELD.yTop)/(FIELD.yBot-FIELD.yTop)*(MH-40);
+    cx.save(); cx.translate(x,y);
+    if(r[4]===2){ cx.fillStyle='#0B0C10'; cx.strokeStyle='#DB4A30'; cx.lineWidth=2; cx.beginPath(); cx.arc(0,0,sz*.6,0,6.283); cx.fill(); cx.stroke(); }
+    else{
+      cx.fillStyle='#ECE6D6'; cx.fillRect(-sz/2,-sz/2,sz,sz);
+      if(r[4]===1){ cx.strokeStyle='#DB4A30'; cx.lineWidth=2; cx.beginPath(); cx.arc(0,0,sz*.28,0,6.283); cx.stroke(); }
+      else{ cx.rotate(r[3]*Math.PI/4); cx.fillStyle='#DB4A30'; cx.beginPath(); cx.moveTo(sz*.38,0); cx.lineTo(-sz*.22,-sz*.34); cx.lineTo(-sz*.22,sz*.34); cx.fill(); }
+    }
+    cx.restore();
+  }
+  cx.fillStyle='#DDB75C'; cx.fillRect(X(pos)-1,Y0,2,MH); cx.fillRect(pos/S.dur*W-1,0,2,OH);
+  cx.fillStyle='#9199AB'; cx.font='12px sans-serif'; cx.textBaseline='top'; cx.fillText(pos.toFixed(2)+'초',6,Y0+2);
+}
+(function loop(){ if(playing) draw(); requestAnimationFrame(loop); })();
+window.addEventListener('resize',draw);
+
+/* ---------- 4. 내보내기 ---------- */
+function idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('inkslash',1); r.onupgradeneeded=()=>r.result.createObjectStore('draft'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function draftPut(v){ const db=await idb(); return new Promise((res,rej)=>{ const tx=db.transaction('draft','readwrite'); if(v) tx.objectStore('draft').put(v,'current'); else tx.objectStore('draft').delete('current'); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); }
+/* 다시 만든 mp3 는 앞에 짧은 무음이 붙는다. 원본과 맞대어 그 길이(초)를 잰다. */
+function measureLead(orig,dec){
+  const D=4, dn=b=>{ const c0=b.getChannelData(0), c1=b.numberOfChannels>1?b.getChannelData(1):c0, o=new Float32Array(Math.floor(c0.length/D)); for(let i=0;i<o.length;i++){ let s=0; for(let j=0;j<D;j++) s+=c0[i*D+j]+c1[i*D+j]; o[i]=s; } return o; };
+  const a=dn(orig), b=dn(dec); let st=0; for(let i=0;i<a.length;i++){ if(Math.abs(a[i])>.4){ st=i; break; } }
+  st=Math.max(0,st-200); const Wn=Math.min(22050,a.length-st-1); let best=-Infinity, bl=0;
+  for(let lag=-150;lag<=1500;lag++){ let s=0; for(let i=0;i<Wn;i+=1){ const q=st+i+lag; if(q>=0&&q<b.length) s+=a[st+i]*b[q]; } if(s>best){ best=s; bl=lag; } }
+  return bl*D/SR;
+}
+async function buildPack(){
+  const id=$('sid').value.trim(), q=$('qual').value, sig=[id,q,$('segStart').value,$('segLen').value,S.dur].join('|');
+  if(S.pack&&S.packSig===sig) return S.pack;
+  const kbps=+q, ch=kbps<96?1:2, L=S.seg.getChannelData(0), R=S.seg.getChannelData(1), n=L.length;
+  const l16=new Int16Array(n), r16=ch===2?new Int16Array(n):null;
+  for(let i=0;i<n;i++){ if(ch===2){ l16[i]=clamp(L[i],-1,1)*32767; r16[i]=clamp(R[i],-1,1)*32767; } else l16[i]=clamp((L[i]+R[i])*.5,-1,1)*32767; }
+  const enc=new lamejs.Mp3Encoder(ch,SR,kbps), parts=[], B=1152*24, prog=$('prog'); prog.hidden=false;
+  for(let i=0,c=0;i<n;i+=B,c++){
+    const d=ch===2?enc.encodeBuffer(l16.subarray(i,i+B),r16.subarray(i,i+B)):enc.encodeBuffer(l16.subarray(i,i+B));
+    if(d.length) parts.push(new Uint8Array(d));
+    if(c%6===0){ prog.value=i/n; status('st4','음원을 '+kbps+'kbps로 다시 만드는 중… '+Math.round(i/n*100)+'%'); await tick(); }
+  }
+  const tail=enc.flush(); if(tail.length) parts.push(new Uint8Array(tail));
+  const mp3=new Uint8Array(parts.reduce((s,p)=>s+p.length,0)); let o=0; for(const p of parts){ mp3.set(p,o); o+=p.length; }
+  prog.value=1; status('st4','다시 만든 음원의 시작 위치를 재는 중…'); await tick();
+  const dec=await new OfflineAudioContext(2,1,SR).decodeAudioData(mp3.buffer.slice(0));
+  const lead=measureLead(S.seg,dec);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(PACK_SECRET+':'+id));
+  const key=await crypto.subtle.importKey('raw',h,'AES-GCM',false,['encrypt']);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,mp3));
+  const bin=new Uint8Array(17+ct.length); bin.set([73,78,75,83,49],0); bin.set(iv,5); bin.set(ct,17);
+  prog.hidden=true;
+  S.pack={bin:bin.buffer,lead,dur:dec.duration}; S.packSig=sig; return S.pack;
+}
+function songJson(pack){
+  return {v:1,id:$('sid').value.trim(),name:$('sname').value.trim(),credit:$('scredit').value.trim(),
+    bpm:S.grid?S.bpm:0,beat0:Math.round(S.beat0*1000)/1000,dur:Math.round(pack.dur*10)/10,lead:Math.round(pack.lead*10000)/10000,
+    charts:S.charts};
+}
+function checkMeta(){
+  if(!/^[a-z0-9][a-z0-9-]{0,31}$/.test($('sid').value.trim())){ status('st4','파일 이름은 영문 소문자, 숫자, - 로만 적어 주세요.',true); $('sid').focus(); return false; }
+  if(!$('sname').value.trim()){ status('st4','곡 제목을 적어 주세요.',true); $('sname').focus(); return false; }
+  if(!S.charts.some(c=>c.length)){ status('st4','노트가 하나도 없어요. 노트 양을 늘리거나 구간을 바꿔 보세요.',true); return false; }
+  return true;
+}
+async function run(fn){
+  if(!checkMeta()) return; stopPlay();
+  $('tryBtn').disabled=$('exportBtn').disabled=true;
+  try{ await fn(await buildPack()); }
+  catch(e){ $('prog').hidden=true; status('st4','만드는 중 문제가 생겼어요: '+(e&&e.message||e),true); }
+  $('tryBtn').disabled=$('exportBtn').disabled=false;
+}
+$('tryBtn').addEventListener('click',()=>run(async pack=>{
+  await draftPut({song:songJson(pack),bin:pack.bin});
+  $('st4').textContent='시험 곡을 이 기기에 저장했어요. '; $('st4').classList.remove('err');
+  const a=document.createElement('a'); a.href='slash.html'; a.target='_blank'; a.rel='noopener'; a.textContent='게임 열기'; $('st4').append(a,document.createTextNode(' → 곡 목록 맨 아래의 (시험) 곡을 고르세요.'));
+}));
+$('clearDraft').addEventListener('click',async()=>{ try{ await draftPut(null); status('st4','시험 곡을 지웠어요.'); }catch(e){ status('st4','시험 곡을 지우지 못했어요.',true); } });
+$('exportBtn').addEventListener('click',()=>run(async pack=>{
+  const song=songJson(pack);
+  let list=[]; try{ const r=await fetch('songs/index.json',{cache:'no-store'}); if(r.ok) list=await r.json(); }catch(e){}
+  if(!Array.isArray(list)) list=[];
+  const entry={id:song.id,name:song.name,credit:song.credit,bpm:song.bpm,dur:song.dur}, k=list.findIndex(x=>x.id===song.id);
+  if(k>=0) list[k]=entry; else list.push(entry);
+  const files=[[song.id+'.bin',new Blob([pack.bin],{type:'application/octet-stream'}),'암호화한 음원'],
+    [song.id+'.json',new Blob([JSON.stringify(song)],{type:'application/json'}),'채보'],
+    ['index.json',new Blob([JSON.stringify(list,null,1)+'\n'],{type:'application/json'}),'곡 목록 (기존 파일을 덮어씁니다)']];
+  const ul=$('files'); ul.textContent='';
+  for(const [name,blob,what] of files){
+    const li=document.createElement('li'), a=document.createElement('a'), sp=document.createElement('span');
+    a.href=URL.createObjectURL(blob); a.download=name; a.textContent=name+' 내려받기';
+    sp.textContent=what+' · '+(blob.size>=1e5?(blob.size/1048576).toFixed(2)+'MB':Math.ceil(blob.size/1024)+'KB');
+    li.append(a,sp); ul.append(li);
+  }
+  status('st4','세 파일을 내려받아 저장소의 songs 폴더에 올리면 게임 곡 목록에 나타납니다.');
+}));
+</script>
+<script src="offline.js"></script>
+</body>
+</html>

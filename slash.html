@@ -63,7 +63,11 @@ h2{margin:0;font-family:var(--font-display);font-weight:400;font-size:28px;text-
 }
 .song .nm{font-family:var(--font-display);font-size:21px;line-height:1.1}
 .song .meta{font-size:12.5px;color:var(--mist);margin-top:3px}
+.song .info{flex:1 1 150px;min-width:0}
+.song .meta{overflow-wrap:anywhere}
 .lvs{display:flex;gap:6px}
+.loadmsg{margin:-6px 0 0;font-size:13.5px;color:var(--gold)}
+.loadmsg[hidden]{display:none}
 .lvbtn{
   display:flex;flex-direction:column;align-items:center;gap:3px;width:84px;padding:7px 4px 6px;cursor:pointer;
   font:inherit;color:var(--paper);background:transparent;border:1.5px solid var(--line);border-radius:4px;
@@ -113,6 +117,7 @@ h2{margin:0;font-family:var(--font-display);font-weight:400;font-size:28px;text-
       <h1>리듬 <span>게임</span></h1>
       <p class="lead">종이 노트가 박자에 맞춰 다가옵니다. 테두리에 꽉 차는 순간, 화살표 방향으로 펜을 그어 베어 내세요.</p>
       <div class="songs" id="songs"></div>
+      <p class="loadmsg" id="loadMsg" role="status" hidden></p>
       <p class="levelnote">하: 상하좌우, 느긋한 박자 · 중: 8방향에 쌍 노트와 먹 얼룩 · 상: 노트가 촘촘하고 판정이 좁아요</p>
       <ul class="how">
         <li>
@@ -282,7 +287,7 @@ function pluck(dest,when,m,peak){
 function sfxCut(m,perfect){
   if(!actx) return; const w=actx.currentTime;
   noise(master,w,.22,.13,'bandpass',900,5200);
-  pluck(master,w,m,perfect?.34:.24);
+  if(m===null) tone(master,'square',1700,w,perfect?.07:.05,.035); else pluck(master,w,m,perfect?.34:.24);
 }
 function sfxMiss(){ if(!actx) return; const w=actx.currentTime; const o=tone(master,'sine',120,w,.3,.2); o.frequency.exponentialRampToValueAtTime(60,w+.18); }
 function sfxBomb(){ if(!actx) return; const w=actx.currentTime; noise(master,w,.45,.3,'lowpass',900,120); tone(master,'sawtooth',70,w,.25,.3); }
@@ -314,20 +319,75 @@ window.addEventListener('resize',resize);
 const sx=u=>CX+u*U, sy=u=>CY+u*U;
 
 /* ---------- 판 시작/종료 ---------- */
-function startSong(i,l){
-  audioInit(); newBus();
-  const song=SONGS[i], lv=LEVELS[l];
-  G={song, lv, idx:i, li:l, notes:makeChart(song,lv), t0:actx.currentTime+.5, step:0, stepDur:60/song.bpm/2,
-     score:0, combo:0, maxCombo:0, life:1, cut:0, total:0, pts:0, first:0, over:false, endAt:song.bars*4*60/song.bpm+.8,
+function begin(song,l,makeNotes,buf){ // buf가 있으면 음원 파일 곡, 없으면 합성 곡
+  audioInit(); if(G&&G.src){ try{G.src.stop()}catch(e){} } newBus();
+  const lv=LEVELS[l];
+  G={song, lv, li:l, notes:makeNotes(), buf, src:null, replay:()=>begin(song,l,makeNotes,buf),
+     t0:actx.currentTime+.5, step:0, stepDur:60/(song.bpm||120)/2,
+     score:0, combo:0, maxCombo:0, life:1, cut:0, total:0, pts:0, first:0, over:false,
+     endAt:buf?buf.duration+.5:song.bars*4*60/song.bpm+.8,
      practice:$('practice').checked, shake:0, flash:0, lead:new Map()};
-  for(const n of G.notes){ if(n.kind!=='bomb'){ G.total++; if(!G.lead.has(n.st)) G.lead.set(n.st,n.pitch); } }
+  for(const n of G.notes){ if(n.kind!=='bomb'){ G.total++; if(!buf&&!G.lead.has(n.st)) G.lead.set(n.st,n.pitch); } }
+  if(buf){ const src=actx.createBufferSource(), g=actx.createGain(); src.buffer=buf; g.gain.value=.9; src.connect(g); g.connect(bus); src.start(G.t0); G.src=src; }
   trail=[]; parts=[]; pops=[]; pen.pts=[];
   state='play'; show(null); cv.classList.add('playing'); $('pauseBtn').hidden=false;
-  clearInterval(timer); timer=setInterval(schedule,25); schedule();
+  clearInterval(timer); timer=null; if(!buf){ timer=setInterval(schedule,25); schedule(); }
+}
+function startSong(i,l){ const s=SONGS[i]; begin(s,l,()=>makeChart(s,LEVELS[l]),null); }
+
+/* ---------- 추가 곡: songs/ 폴더의 음원 묶음(.bin)과 채보(.json). rhythm.html 에서 만든다. ---------- */
+const PACK_SECRET='inkslash:paper-and-ink:v1';
+const KINDS=['cut','dot','bomb'];
+const extra=[], packs=new Map();
+let loading=false;
+function msg(t){ const el=$('loadMsg'); el.textContent=t; el.hidden=!t; }
+function readDraft(){ // 채보 제작 페이지가 이 기기에 남긴 시험용 곡
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open('inkslash',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('draft');
+    r.onerror=()=>rej(r.error);
+    r.onsuccess=()=>{ const q=r.result.transaction('draft').objectStore('draft').get('current'); q.onsuccess=()=>res(q.result||null); q.onerror=()=>rej(q.error); };
+  });
+}
+async function openPack(id,bin){ // 'INKS1' + iv(12) + AES-GCM 암호문
+  const u=new Uint8Array(bin);
+  if(String.fromCharCode.apply(null,u.subarray(0,5))!=='INKS1') throw new Error('pack');
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(PACK_SECRET+':'+id));
+  const key=await crypto.subtle.importKey('raw',h,'AES-GCM',false,['decrypt']);
+  return crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(5,17)},key,u.subarray(17));
+}
+async function loadPack(m){
+  if(packs.has(m.key)) return packs.get(m.key);
+  let song,bin;
+  if(m.draft){ const d=await readDraft(); if(!d) throw new Error('draft'); song=d.song; bin=d.bin; }
+  else{
+    const [a,b]=await Promise.all([fetch('songs/'+m.id+'.json'),fetch('songs/'+m.id+'.bin')]);
+    if(!a.ok||!b.ok) throw new Error('fetch'); song=await a.json(); bin=await b.arrayBuffer();
+  }
+  const p={song,buf:await actx.decodeAudioData(await openPack(song.id,bin))};
+  if(!m.draft) packs.set(m.key,p);
+  return p;
+}
+async function startExtra(m,l){
+  if(loading) return; loading=true; audioInit(); msg(m.name+' 불러오는 중…');
+  try{
+    const p=await loadPack(m), lead=p.song.lead||0, rows=p.song.charts[l];
+    const song={id:m.key,name:m.name,bpm:p.song.bpm||0,beat0:(p.song.beat0||0)+lead,draft:!!m.draft};
+    msg('');
+    if(state==='menu'||state==='result') begin(song,l,()=>rows.map(r=>({t:r[0]/1000+lead,x:r[1]/100,y:r[2]/100,dir:r[3],kind:KINDS[r[4]],pitch:0,done:false})),p.buf);
+  }catch(e){ msg(m.name+'을(를) 불러오지 못했어요. 연결 상태를 확인하고 다시 눌러 주세요.'); }
+  loading=false;
+}
+function loadExtraList(){
+  const add=(m)=>{ if(!extra.some(x=>x.key===m.key)){ extra.push(m); renderSongs(); } };
+  fetch('songs/index.json').then(r=>r.ok?r.json():[]).then(list=>{
+    for(const e of list) add({key:'x:'+e.id,id:e.id,name:e.name,bpm:e.bpm,dur:e.dur,credit:e.credit||''});
+  }).catch(()=>{});
+  readDraft().then(d=>{ if(d) add({key:'draft',id:d.song.id,name:d.song.name+' (시험)',bpm:d.song.bpm,dur:d.song.dur,credit:'이 기기에만 있는 시험용 곡',draft:true}); }).catch(()=>{});
 }
 function songTime(){ return actx.currentTime-G.t0-(actx.outputLatency||actx.baseLatency||0); }
 function schedule(){
-  if(!G||G.over||state!=='play') return;
+  if(!G||G.over||G.buf||state!=='play') return;
   const s=G.song, total=s.bars*8;
   while(G.step<total && G.t0+G.step*G.stepDur<actx.currentTime+.2){
     const n=G.step, when=Math.max(G.t0+n*G.stepDur,actx.currentTime), bar=Math.floor(n/8), b=n%8;
@@ -343,6 +403,7 @@ function schedule(){
 }
 function stopMusic(){
   clearInterval(timer); timer=null;
+  if(G&&G.src){ try{G.src.stop(actx.currentTime+.6)}catch(e){} }
   if(bus&&actx){ try{ bus.gain.setTargetAtTime(0,actx.currentTime,.08); }catch(e){} }
 }
 function finish(failed){
@@ -351,7 +412,7 @@ function finish(failed){
   const rank=failed?'×':acc>=.9?'S':acc>=.78?'A':acc>=.62?'B':'C';
   const id=G.song.id+':'+G.li, old=best[id];
   let isBest=false;
-  if(!failed && !G.practice && (!old||G.score>old.score)){ best[id]={score:G.score,rank}; isBest=true; try{localStorage.setItem('inkslash.best.v1',JSON.stringify(best))}catch(e){} }
+  if(!failed && !G.practice && !G.song.draft && (!old||G.score>old.score)){ best[id]={score:G.score,rank}; isBest=true; try{localStorage.setItem('inkslash.best.v1',JSON.stringify(best))}catch(e){} }
   $('resTitle').textContent=failed?'먹이 다 떨어졌어요':G.song.name+' '+G.lv.key+' 완주';
   $('resRank').textContent=rank; $('resScore').textContent=G.score.toLocaleString('ko-KR');
   $('resBest').hidden=!isBest; $('resAcc').textContent=Math.round(acc*100)+'%';
@@ -363,27 +424,35 @@ function toMenu(){ stopMusic(); G=null; state='menu'; show('menu'); cv.classList
 function pauseGame(){ if(state!=='play'||!G||G.over) return; state='pause'; actx.suspend().catch(()=>{}); show('pause'); cv.classList.remove('playing'); pen.down=false; }
 function resumeGame(){ if(state!=='pause') return; actx.resume().catch(()=>{}); state='play'; show(null); cv.classList.add('playing'); }
 
+function songRow(name,metaText,bestKey,onStart){
+  const row=document.createElement('div'); row.className='song'; row.setAttribute('role','group'); row.setAttribute('aria-label',name);
+  const info=document.createElement('div'); info.className='info';
+  const nm=document.createElement('div'); nm.className='nm'; nm.textContent=name;
+  const meta=document.createElement('div'); meta.className='meta'; meta.textContent=metaText;
+  info.append(nm,meta);
+  const lvs=document.createElement('div'); lvs.className='lvs';
+  LEVELS.forEach((lv,l)=>{
+    const b=document.createElement('button'); b.type='button'; b.className='lvbtn'; b.dataset.l=l;
+    const rec=bestKey?best[bestKey+':'+l]:null;
+    const k=document.createElement('span'); k.className='k'; k.textContent=lv.key;
+    const r=document.createElement('span'); r.className='r';
+    r.textContent=rec?rec.rank+' '+rec.score.toLocaleString('ko-KR'):bestKey?'기록 없음':'시험';
+    b.append(k,r); b.setAttribute('aria-label',name+' 난이도 '+lv.key+', '+(rec?'최고 '+rec.rank+' '+rec.score+'점':'기록 없음'));
+    b.addEventListener('click',()=>onStart(l)); lvs.append(b);
+  });
+  row.append(info,lvs); return row;
+}
 function renderSongs(){
   const box=$('songs'); box.textContent='';
   SONGS.forEach((s,i)=>{
-    const row=document.createElement('div'); row.className='song'; row.setAttribute('role','group'); row.setAttribute('aria-label',s.name);
-    const info=document.createElement('div');
-    const nm=document.createElement('div'); nm.className='nm'; nm.textContent=s.name;
-    const meta=document.createElement('div'); meta.className='meta';
-    meta.textContent=s.bpm+' BPM · 약 '+Math.round(s.bars*4*60/s.bpm)+'초';
-    info.append(nm,meta);
-    const lvs=document.createElement('div'); lvs.className='lvs';
-    LEVELS.forEach((lv,l)=>{
-      const b=document.createElement('button'); b.type='button'; b.className='lvbtn'; b.dataset.s=i; b.dataset.l=l;
-      const rec=best[s.id+':'+l];
-      const k=document.createElement('span'); k.className='k'; k.textContent=lv.key;
-      const r=document.createElement('span'); r.className='r';
-      r.textContent=rec?rec.rank+' '+rec.score.toLocaleString('ko-KR'):'기록 없음';
-      b.append(k,r); b.setAttribute('aria-label',s.name+' 난이도 '+lv.key+', '+(rec?'최고 '+rec.rank+' '+rec.score+'점':'기록 없음'));
-      b.addEventListener('click',()=>startSong(i,l)); lvs.append(b);
-    });
-    row.append(info,lvs); box.append(row);
+    const row=songRow(s.name,s.bpm+' BPM · 약 '+Math.round(s.bars*4*60/s.bpm)+'초',s.id,l=>startSong(i,l));
+    row.querySelectorAll('.lvbtn').forEach(b=>{ b.dataset.s=i; });
+    box.append(row);
   });
+  for(const m of extra){
+    const meta=[m.bpm?Math.round(m.bpm)+' BPM':'', '약 '+Math.round(m.dur)+'초', m.credit].filter(Boolean).join(' · ');
+    box.append(songRow(m.name,meta,m.draft?null:m.key,l=>startExtra(m,l)));
+  }
 }
 
 /* ---------- 판정 ---------- */
@@ -412,7 +481,7 @@ function cutNote(n,p,ang,dt,angErr,power){
   G.pts+=pts; G.cut++; G.combo++; G.maxCombo=Math.max(G.maxCombo,G.combo);
   G.score+=pts*mult(G.combo); G.life=Math.min(1,G.life+(perfect?.035:.02)); G.flash=perfect?1:.5;
   pop(p.x,p.y-U*.9,perfect?'완벽':'좋음',perfect?C.gold:C.paper);
-  sfxCut(G.song.bass+36+n.pitch,perfect);
+  sfxCut(G.buf?null:G.song.bass+36+n.pitch,perfect);
   const now=performance.now(), c=Math.cos(ang), s=Math.sin(ang), sp=U*.006;
   for(const side of [-1,1]) parts.push({type:'half',x:p.x,y:p.y,n,ang,side,vx:-s*side*sp+c*sp*.8,vy:c*side*sp+s*sp*.8,rot:0,vr:side*.004*(1+Math.random()),t:now});
   parts.push({type:'slash',x:p.x,y:p.y,ang,t:now,gold:perfect});
@@ -484,8 +553,8 @@ window.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pauseGame(); });
 $('pauseBtn').addEventListener('click',pauseGame);
 $('resumeBtn').addEventListener('click',resumeGame);
-$('retryBtn').addEventListener('click',()=>startSong(G?G.idx:0,G?G.li:0));
-$('retryBtn2').addEventListener('click',()=>{ const i=G?G.idx:0, l=G?G.li:0; actx.resume().catch(()=>{}); startSong(i,l); });
+$('retryBtn').addEventListener('click',()=>{ if(G) G.replay(); });
+$('retryBtn2').addEventListener('click',()=>{ actx.resume().catch(()=>{}); if(G) G.replay(); });
 $('quitBtn').addEventListener('click',()=>{ if(actx) actx.resume().catch(()=>{}); toMenu(); });
 $('menuBtn').addEventListener('click',toMenu);
 
@@ -584,7 +653,7 @@ function drawHud(t){
   ctx.fillStyle=C.mist; ctx.textAlign='right'; ctx.font='12px "Gowun Dodum",sans-serif'; ctx.fillText('먹',gx-8,gy-3);
   // 진행도
   const prog=clamp(t/G.endAt,0,1); ctx.fillStyle=C.seal; ctx.fillRect(0,0,W*prog,3);
-  if(t<G.notes[0].t-G.lv.approach-.2){
+  if(G.notes.length&&t<G.notes[0].t-G.lv.approach-.2){
     ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=C.paper; ctx.font=Math.round(U*.7)+'px '+FONT_D;
     ctx.fillText('준비',CX,CY-.3*U);
   }
@@ -598,7 +667,7 @@ function frame(){
   const now=performance.now();
   ctx.setTransform(DPR,0,0,DPR,0,0);
   let t=null, beat=null;
-  if(G&&actx){ t=songTime(); const spb=60/G.song.bpm; beat=t>0?(t/spb)%1:null; }
+  if(G&&actx){ t=songTime(); if(G.song.bpm){ const spb=60/G.song.bpm, bt=t-(G.song.beat0||0); beat=bt>0?(bt/spb)%1:null; } }
   ctx.save();
   if(G&&G.shake>0&&!REDUCED){ ctx.translate((Math.random()-.5)*G.shake*U*.25,(Math.random()-.5)*G.shake*U*.25); G.shake=Math.max(0,G.shake-.06); }
   drawBackground(beat);
@@ -634,7 +703,7 @@ function frame(){
   requestAnimationFrame(frame);
 }
 
-resize(); renderSongs(); requestAnimationFrame(frame);
+resize(); renderSongs(); loadExtraList(); requestAnimationFrame(frame);
 </script>
 <script src="offline.js"></script>
 </body>
