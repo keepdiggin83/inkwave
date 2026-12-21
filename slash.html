@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>리듬 게임</title>
-<meta name="claude:search" content="INK SLASH는 펜 태블릿으로 즐기는 리듬 베기 게임입니다. 화살표가 그려진 종이 노트가 박자에 맞춰 다가오면 펜으로 그 방향대로 선을 그어 두 동강 냅니다. 먹빛 밤 배경에 한지 노트와 붓 자국이 남는 그래픽이며, 세 곡의 난이도와 콤보, 등급, 최고 점수를 제공합니다. 마우스 드래그와 터치로도 플레이할 수 있습니다. 방향 베기 리듬 게임, 와콤 펜 태블릿 게임.">
+<meta name="claude:search" content="INK SLASH는 펜 태블릿으로 즐기는 리듬 베기 게임입니다. 화살표가 그려진 종이 노트가 박자에 맞춰 다가오면 펜으로 그 방향대로 선을 그어 두 동강 냅니다. 먹빛 밤 배경에 한지 노트와 붓 자국이 남는 그래픽이며, 세 곡을 각각 하·중·상 난이도로 고를 수 있고 콤보, 등급, 최고 점수를 제공합니다. 마우스 드래그와 터치로도 플레이할 수 있습니다. 방향 베기 리듬 게임, 와콤 펜 태블릿 게임.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap" rel="stylesheet">
 <style>
@@ -58,19 +58,22 @@ h2{margin:0;font-family:var(--font-display);font-weight:400;font-size:28px;text-
 .lead{margin:0;font-size:15px;line-height:1.6;color:var(--mist);max-width:44ch}
 .songs{display:flex;flex-direction:column;gap:8px}
 .song{
-  display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:14px;text-align:left;
-  font:inherit;color:var(--paper);background:rgba(236,230,214,.04);border:1.5px solid var(--line);border-radius:4px;
-  padding:12px 14px;cursor:pointer;
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;
+  background:rgba(236,230,214,.04);border:1.5px solid var(--line);border-radius:4px;padding:12px 14px;
 }
-.song:hover{background:rgba(236,230,214,.09);border-color:var(--paper)}
-.song .lv{
-  font-family:var(--font-display);font-size:17px;text-align:center;padding:5px 0;border-radius:3px;
-  background:var(--paper);color:var(--ink);
-}
-.song[data-i="2"] .lv{background:var(--seal);color:var(--paper)}
 .song .nm{font-family:var(--font-display);font-size:21px;line-height:1.1}
 .song .meta{font-size:12.5px;color:var(--mist);margin-top:3px}
-.song .best{font-size:12.5px;color:var(--gold);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lvs{display:flex;gap:6px}
+.lvbtn{
+  display:flex;flex-direction:column;align-items:center;gap:3px;width:84px;padding:7px 4px 6px;cursor:pointer;
+  font:inherit;color:var(--paper);background:transparent;border:1.5px solid var(--line);border-radius:4px;
+}
+.lvbtn:hover{border-color:var(--paper);background:rgba(236,230,214,.09)}
+.lvbtn .k{font-family:var(--font-display);font-size:20px;line-height:1;width:34px;padding:4px 0;border-radius:3px;background:var(--paper);color:var(--ink)}
+.lvbtn[data-l="2"] .k{background:var(--seal);color:var(--paper)}
+.lvbtn .r{font-size:11.5px;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.levelnote{margin:-8px 0 0;font-size:12.5px;line-height:1.6;color:var(--mist)}
+@media (max-width:440px){.lvs{width:100%}.lvbtn{flex:1;width:auto}}
 .how{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0;padding:0;list-style:none}
 .how li{display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.5;color:var(--mist)}
 .how svg{width:46px;height:46px}
@@ -110,6 +113,7 @@ h2{margin:0;font-family:var(--font-display);font-weight:400;font-size:28px;text-
       <h1>리듬 <span>게임</span></h1>
       <p class="lead">종이 노트가 박자에 맞춰 다가옵니다. 테두리에 꽉 차는 순간, 화살표 방향으로 펜을 그어 베어 내세요.</p>
       <div class="songs" id="songs"></div>
+      <p class="levelnote">하: 상하좌우, 느긋한 박자 · 중: 8방향에 쌍 노트와 먹 얼룩 · 상: 노트가 촘촘하고 판정이 좁아요</p>
       <ul class="how">
         <li>
           <svg viewBox="0 0 46 46" aria-hidden="true"><rect x="5" y="5" width="36" height="36" rx="5" fill="#ECE6D6"/><path d="M13 23h18" stroke="#1A1C22" stroke-width="4.5" stroke-linecap="round"/><path d="M24 14l10 9-10 9" fill="none" stroke="#DB4A30" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -163,12 +167,18 @@ h2{margin:0;font-family:var(--font-display);font-weight:400;font-size:28px;text-
 "use strict";
 /* ---------- 곡 정의 ---------- */
 const SONGS = [
-  {id:'dawn',  name:'새벽 붓질', level:'쉬움',  bpm:96,  bars:28, bass:38, approach:1.35, win:.20, cardinal:true,  strict:false,
-   pBeat:1,   pMid:.25, pMidHi:.6,  pOdd:0,   pOddHi:0,   pair:0,   bomb:0,   dot:.10, missCost:.08, seed:1107, hatAll:false, kick4:false},
-  {id:'shower',name:'소나기 획', level:'보통',  bpm:120, bars:34, bass:33, approach:1.10, win:.17, cardinal:false, strict:true,
-   pBeat:.95, pMid:.85, pMidHi:.92, pOdd:.06, pOddHi:.2,  pair:.14, bomb:.05, dot:.07, missCost:.11, seed:2203, hatAll:false, kick4:true},
-  {id:'bolt',  name:'번개 서체', level:'어려움', bpm:144, bars:40, bass:40, approach:.92,  win:.15, cardinal:false, strict:true,
-   pBeat:.97, pMid:.93, pMidHi:.96, pOdd:.24, pOddHi:.46, pair:.16, bomb:.11, dot:.05, missCost:.13, seed:3301, hatAll:true,  kick4:true},
+  {id:'dawn',  name:'새벽 붓질', bpm:96,  bars:28, bass:38, seed:1107, hatAll:false, kick4:false},
+  {id:'shower',name:'소나기 획', bpm:120, bars:34, bass:33, seed:2203, hatAll:false, kick4:true},
+  {id:'bolt',  name:'번개 서체', bpm:144, bars:40, bass:40, seed:3301, hatAll:true,  kick4:true},
+];
+/* 난이도: 노트 밀도·방향 수·판정 폭을 정한다. 어느 곡에나 붙일 수 있다. */
+const LEVELS = [
+  {key:'하', approach:1.35, win:.20, cardinal:true,  strict:false,
+   pBeat:1,   pMid:.25, pMidHi:.6,  pOdd:0,   pOddHi:0,   pair:0,   bomb:0,   dot:.10, missCost:.08},
+  {key:'중', approach:1.10, win:.17, cardinal:false, strict:true,
+   pBeat:.95, pMid:.85, pMidHi:.92, pOdd:.06, pOddHi:.2,  pair:.14, bomb:.05, dot:.07, missCost:.11},
+  {key:'상', approach:.92,  win:.15, cardinal:false, strict:true,
+   pBeat:.97, pMid:.93, pMidHi:.96, pOdd:.24, pOddHi:.46, pair:.16, bomb:.11, dot:.05, missCost:.13},
 ];
 const PENT = [0,3,5,7,10,12,15,17,19,22];
 const PROG = [[0,3],[8,4],[3,4],[10,4]]; // i–VI–III–VII (근음 반음, 3도 간격)
@@ -181,13 +191,13 @@ const clamp = (v,a,b) => v<a?a:v>b?b:v;
 const inField = (x,y) => Math.abs(x)<=FIELD.x && y>=FIELD.yTop && y<=FIELD.yBot;
 
 /* 채보 생성: 8분음표 격자에 노트를 놓고, 직전 획이 끝난 자리에서 반대로 되돌아오도록 방향과 위치를 잇는다. */
-function makeChart(song){
+function makeChart(song,lv){
   const r = rng32(song.seed), stepDur = 60/song.bpm/2;
   const steps = [];
   for(let bar=2; bar<song.bars-1; bar++){
     const hi = Math.floor((bar-2)/4)%3===2 || bar>=song.bars-6;
     for(let s=0;s<8;s++){
-      const p = s%4===0 ? song.pBeat : s%2===0 ? (hi?song.pMidHi:song.pMid) : (hi?song.pOddHi:song.pOdd);
+      const p = s%4===0 ? lv.pBeat : s%2===0 ? (hi?lv.pMidHi:lv.pMid) : (hi?lv.pOddHi:lv.pOdd);
       if(r()<p) steps.push(bar*8+s);
     }
   }
@@ -198,9 +208,9 @@ function makeChart(song){
     let dir;
     if(prev && gap<=2){
       const base=(prev.dir+4)%8, q=r();
-      if(song.cardinal) dir = q<.8?base:(base+(r()<.5?2:6))%8;
+      if(lv.cardinal) dir = q<.8?base:(base+(r()<.5?2:6))%8;
       else dir = q<.5?base:(base+(r()<.5?1:7))%8;
-    }else dir = song.cardinal ? Math.floor(r()*4)*2 : Math.floor(r()*8);
+    }else dir = lv.cardinal ? Math.floor(r()*4)*2 : Math.floor(r()*8);
     const d=dvec(dir); let x,y;
     if(prev && gap<=4){
       const pd=dvec(prev.dir), j=(r()*2-1)*1.3;
@@ -211,9 +221,9 @@ function makeChart(song){
     pi=clamp(pi+[-2,-1,-1,1,1,2][Math.floor(r()*6)],0,PENT.length-1);
     const t=st*stepDur, pitch=PENT[pi];
     let kind='cut';
-    if(gap>=2 && r()<song.dot) kind='dot';
+    if(gap>=2 && r()<lv.dot) kind='dot';
     let placed=false;
-    if(kind==='cut' && gap>=2 && nextGap>=2 && r()<song.pair){
+    if(kind==='cut' && gap>=2 && nextGap>=2 && r()<lv.pair){
       const ax=x-d[0]*.98, ay=y-d[1]*.98, bx=x+d[0]*.98, by=y+d[1]*.98;
       if(inField(ax,ay)&&inField(bx,by)){
         notes.push({t,st,x:ax,y:ay,dir,kind,pitch,done:false},{t,st,x:bx,y:by,dir,kind,pitch:pitch+7,done:false});
@@ -221,7 +231,7 @@ function makeChart(song){
       }
     }
     if(!placed){ notes.push({t,st,x,y,dir,kind,pitch,done:false}); prev={st,dir,x,y}; }
-    if(gap>=2 && r()<song.bomb){
+    if(gap>=2 && r()<lv.bomb){
       const sgn=r()<.5?1:-1, bx=x-d[1]*2.3*sgn, by=y+d[0]*2.3*sgn;
       if(inField(bx,by)) notes.push({t,st,x:bx,y:by,dir:0,kind:'bomb',pitch:0,done:false});
     }
@@ -293,6 +303,7 @@ const pen={x:0,y:0,down:false,seen:false,pts:[]};
 let trail=[], parts=[], pops=[];
 let best={};
 try{ best=JSON.parse(localStorage.getItem('inkslash.best.v1')||'{}')||{}; }catch(e){ best={}; }
+SONGS.forEach((s,i)=>{ if(best[s.id]){ if(!best[s.id+':'+i]) best[s.id+':'+i]=best[s.id]; delete best[s.id]; } });
 
 function resize(){
   DPR=Math.min(window.devicePixelRatio||1,2);
@@ -303,10 +314,10 @@ window.addEventListener('resize',resize);
 const sx=u=>CX+u*U, sy=u=>CY+u*U;
 
 /* ---------- 판 시작/종료 ---------- */
-function startSong(i){
+function startSong(i,l){
   audioInit(); newBus();
-  const song=SONGS[i];
-  G={song, idx:i, notes:makeChart(song), t0:actx.currentTime+.5, step:0, stepDur:60/song.bpm/2,
+  const song=SONGS[i], lv=LEVELS[l];
+  G={song, lv, idx:i, li:l, notes:makeChart(song,lv), t0:actx.currentTime+.5, step:0, stepDur:60/song.bpm/2,
      score:0, combo:0, maxCombo:0, life:1, cut:0, total:0, pts:0, first:0, over:false, endAt:song.bars*4*60/song.bpm+.8,
      practice:$('practice').checked, shake:0, flash:0, lead:new Map()};
   for(const n of G.notes){ if(n.kind!=='bomb'){ G.total++; if(!G.lead.has(n.st)) G.lead.set(n.st,n.pitch); } }
@@ -338,10 +349,10 @@ function finish(failed){
   if(!G||G.over) return; G.over=true; stopMusic();
   const acc=G.total?G.pts/(G.total*100):0;
   const rank=failed?'×':acc>=.9?'S':acc>=.78?'A':acc>=.62?'B':'C';
-  const id=G.song.id, old=best[id];
+  const id=G.song.id+':'+G.li, old=best[id];
   let isBest=false;
   if(!failed && !G.practice && (!old||G.score>old.score)){ best[id]={score:G.score,rank}; isBest=true; try{localStorage.setItem('inkslash.best.v1',JSON.stringify(best))}catch(e){} }
-  $('resTitle').textContent=failed?'먹이 다 떨어졌어요':G.song.name+' 완주';
+  $('resTitle').textContent=failed?'먹이 다 떨어졌어요':G.song.name+' '+G.lv.key+' 완주';
   $('resRank').textContent=rank; $('resScore').textContent=G.score.toLocaleString('ko-KR');
   $('resBest').hidden=!isBest; $('resAcc').textContent=Math.round(acc*100)+'%';
   $('resCombo').textContent=G.maxCombo; $('resCut').textContent=G.cut+'/'+G.total;
@@ -355,23 +366,30 @@ function resumeGame(){ if(state!=='pause') return; actx.resume().catch(()=>{}); 
 function renderSongs(){
   const box=$('songs'); box.textContent='';
   SONGS.forEach((s,i)=>{
-    const b=document.createElement('button'); b.type='button'; b.className='song'; b.dataset.i=i;
-    const lv=document.createElement('span'); lv.className='lv'; lv.textContent=s.level;
-    const mid=document.createElement('span');
+    const row=document.createElement('div'); row.className='song'; row.setAttribute('role','group'); row.setAttribute('aria-label',s.name);
+    const info=document.createElement('div');
     const nm=document.createElement('div'); nm.className='nm'; nm.textContent=s.name;
     const meta=document.createElement('div'); meta.className='meta';
-    meta.textContent=s.bpm+' BPM · 약 '+Math.round(s.bars*4*60/s.bpm)+'초 · '+(s.cardinal?'상하좌우':'8방향')+(s.bomb?' · 먹 얼룩':'');
-    mid.append(nm,meta);
-    const bs=document.createElement('span'); bs.className='best';
-    bs.textContent=best[s.id]?best[s.id].rank+' · '+best[s.id].score.toLocaleString('ko-KR'):'기록 없음';
-    b.append(lv,mid,bs); b.addEventListener('click',()=>startSong(i)); box.append(b);
+    meta.textContent=s.bpm+' BPM · 약 '+Math.round(s.bars*4*60/s.bpm)+'초';
+    info.append(nm,meta);
+    const lvs=document.createElement('div'); lvs.className='lvs';
+    LEVELS.forEach((lv,l)=>{
+      const b=document.createElement('button'); b.type='button'; b.className='lvbtn'; b.dataset.s=i; b.dataset.l=l;
+      const rec=best[s.id+':'+l];
+      const k=document.createElement('span'); k.className='k'; k.textContent=lv.key;
+      const r=document.createElement('span'); r.className='r';
+      r.textContent=rec?rec.rank+' '+rec.score.toLocaleString('ko-KR'):'기록 없음';
+      b.append(k,r); b.setAttribute('aria-label',s.name+' 난이도 '+lv.key+', '+(rec?'최고 '+rec.rank+' '+rec.score+'점':'기록 없음'));
+      b.addEventListener('click',()=>startSong(i,l)); lvs.append(b);
+    });
+    row.append(info,lvs); box.append(row);
   });
 }
 
 /* ---------- 판정 ---------- */
 const mult = c => c>=40?4:c>=20?3:c>=8?2:1;
 function notePose(n,t){ // 화면 좌표와 배율: 소실점에서 자리로 다가온다
-  const z=(n.t-t)/G.song.approach;
+  const z=(n.t-t)/G.lv.approach;
   const s = z>=0 ? 1/(1+z*2.4) : 1+(-z)*1.1;
   const vx=CX, vy=CY-.3*U, tx=sx(n.x), ty=sy(n.y), k=Math.min(s,1);
   return {x:vx+(tx-vx)*k, y:vy+(ty-vy)*k, s, z};
@@ -382,7 +400,7 @@ function segDist(px,py,ax,ay,bx,by){
 }
 function pop(x,y,text,color){ pops.push({x,y,text,color,t:performance.now()}); }
 function miss(n,p,label){
-  n.done=true; G.combo=0; if(!G.practice) G.life-=G.song.missCost;
+  n.done=true; G.combo=0; if(!G.practice) G.life-=G.lv.missCost;
   pop(p.x,p.y,label||'놓침',C.mist); sfxMiss();
   parts.push({type:'fade',x:p.x,y:p.y,n,s:p.s,t:performance.now()});
   if(G.life<=0){ G.life=0; finish(true); }
@@ -409,7 +427,7 @@ function hitBomb(n,p){
 }
 function strokeSegment(ax,ay,bx,by,power){
   if(state!=='play'||!G||G.over) return;
-  const t=songTime(), win=G.song.win, R=U*.85;
+  const t=songTime(), win=G.lv.win, R=U*.85;
   for(let i=G.first;i<G.notes.length;i++){
     const n=G.notes[i]; if(n.t-t>win) break; if(n.done||t-n.t>win) continue;
     const p=notePose(n,t);
@@ -424,7 +442,7 @@ function strokeSegment(ax,ay,bx,by,power){
     let diff=Math.abs(ang-n.dir*Math.PI/4)%(Math.PI*2); if(diff>Math.PI) diff=Math.PI*2-diff;
     const LIM=Math.PI*.31;
     if(diff<=LIM) cutNote(n,p,ang,n.t-t,diff/LIM,power);
-    else if(G.song.strict && diff>Math.PI*.42) miss(n,p,'방향이 달라요');
+    else if(G.lv.strict && diff>Math.PI*.42) miss(n,p,'방향이 달라요');
   }
 }
 
@@ -466,8 +484,8 @@ window.addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pauseGame(); });
 $('pauseBtn').addEventListener('click',pauseGame);
 $('resumeBtn').addEventListener('click',resumeGame);
-$('retryBtn').addEventListener('click',()=>startSong(G?G.idx:0));
-$('retryBtn2').addEventListener('click',()=>{ const i=G?G.idx:0; actx.resume().catch(()=>{}); startSong(i); });
+$('retryBtn').addEventListener('click',()=>startSong(G?G.idx:0,G?G.li:0));
+$('retryBtn2').addEventListener('click',()=>{ const i=G?G.idx:0, l=G?G.li:0; actx.resume().catch(()=>{}); startSong(i,l); });
 $('quitBtn').addEventListener('click',()=>{ if(actx) actx.resume().catch(()=>{}); toMenu(); });
 $('menuBtn').addEventListener('click',toMenu);
 
@@ -554,7 +572,7 @@ function drawHud(t){
   const pad=18, fs=clamp(U*.62,26,54);
   ctx.textBaseline='top'; ctx.textAlign='left'; ctx.fillStyle=C.paper; ctx.font=Math.round(fs)+'px '+FONT_D;
   ctx.fillText(G.score.toLocaleString('ko-KR'),pad,pad);
-  ctx.font='13px "Gowun Dodum",sans-serif'; ctx.fillStyle=C.mist; ctx.fillText(G.song.name+' · '+G.song.level+(G.practice?' · 연습':''),pad,pad+fs+4);
+  ctx.font='13px "Gowun Dodum",sans-serif'; ctx.fillStyle=C.mist; ctx.fillText(G.song.name+' · 난이도 '+G.lv.key+(G.practice?' · 연습':''),pad,pad+fs+4);
   if(G.combo>=3){
     const m=mult(G.combo);
     ctx.fillStyle=m>1?C.gold:C.paper; ctx.font=Math.round(fs*.72)+'px '+FONT_D; ctx.fillText(G.combo+' 콤보'+(m>1?'  ×'+m:''),pad,pad+fs+26);
@@ -566,7 +584,7 @@ function drawHud(t){
   ctx.fillStyle=C.mist; ctx.textAlign='right'; ctx.font='12px "Gowun Dodum",sans-serif'; ctx.fillText('먹',gx-8,gy-3);
   // 진행도
   const prog=clamp(t/G.endAt,0,1); ctx.fillStyle=C.seal; ctx.fillRect(0,0,W*prog,3);
-  if(t<G.notes[0].t-G.song.approach-.2){
+  if(t<G.notes[0].t-G.lv.approach-.2){
     ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=C.paper; ctx.font=Math.round(U*.7)+'px '+FONT_D;
     ctx.fillText('준비',CX,CY-.3*U);
   }
@@ -586,7 +604,7 @@ function frame(){
   drawBackground(beat);
   if(G){
     if(state==='play'&&!G.over){
-      const win=G.song.win;
+      const win=G.lv.win;
       while(G.first<G.notes.length && (G.notes[G.first].done || t-G.notes[G.first].t>win)){
         const n=G.notes[G.first]; if(!n.done){ if(n.kind==='bomb') n.done=true; else miss(n,notePose(n,t)); }
         G.first++;
@@ -594,7 +612,7 @@ function frame(){
       if(t>G.endAt) finish(false);
     }
     // 자리 표시 테두리 + 노트 (먼 것부터)
-    const R=U*.85, ap=G.song.approach;
+    const R=U*.85, ap=G.lv.approach;
     let last=G.first; while(last<G.notes.length && G.notes[last].t-t<ap) last++;
     for(let i=last-1;i>=G.first;i--){
       const n=G.notes[i]; if(n.done) continue;
@@ -604,7 +622,7 @@ function frame(){
         rr(sx(n.x)-R*1.06,sy(n.y)-R*1.06,R*2.12,R*2.12,R*.22); ctx.stroke();
       }
       ctx.save(); ctx.translate(p.x,p.y); ctx.scale(p.s,p.s);
-      ctx.globalAlpha = p.z<0 ? clamp(1+p.z*ap/G.song.win,0,1) : clamp(.35+near*1.3,0,1);
+      ctx.globalAlpha = p.z<0 ? clamp(1+p.z*ap/G.lv.win,0,1) : clamp(.35+near*1.3,0,1);
       drawNote(n,R); ctx.restore();
     }
     ctx.globalAlpha=1;
