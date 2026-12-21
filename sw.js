@@ -1,5 +1,6 @@
 /* 오프라인 실행용 서비스 워커.
-   설치할 때 모든 페이지·스크립트·악기 샘플과, 화면 글자에 필요한 웹 폰트 조각을 기기에 저장한다.
+   등록만으로는 아무것도 받지 않는다. 메인 화면에서 설치(또는 받기) 버튼을 누르면 'offline-download' 메시지가 오고,
+   그때 모든 페이지·스크립트·악기 샘플과, 화면 글자에 필요한 웹 폰트 조각을 기기에 저장한다.
    그 뒤로는 저장본으로 바로 응답하고, 온라인이면 뒤에서 새 버전을 받아 다음에 열 때 반영한다.
    파일을 추가·삭제하면 아래 목록도 고친다 (tests/sw.test.js 가 저장소와 맞는지 검사한다). */
 'use strict';
@@ -178,25 +179,58 @@ function cacheFonts(cache, texts) {
   }));
 }
 
-self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (cache) {
-    var total = CORE.length + SAMPLES.length, done = 0, texts = [];
-    function step() { done++; if (done % 4 === 0 || done === total) tell({ type: 'offline-progress', done: done, total: total }); }
-    return pool(CORE, 6, function (f) {
-      return get(f, { cache: 'reload' }).then(function (r) {
-        var keep = /\.html$|^charpaint\.js$/.test(f) ? r.clone().text().then(function (t) { texts.push(t); }) : Promise.resolve();
-        return Promise.all([keep, cache.put(f, r)]);
+/* 전부 받기. 끝나면 READY 표시를 남긴다. */
+var READY = 'offline-ready';
+function download(cache) {
+  var total = CORE.length + SAMPLES.length, done = 0, texts = [];
+  function step() { done++; if (done % 4 === 0 || done === total) tell({ type: 'offline-progress', done: done, total: total }); }
+  return pool(CORE, 6, function (f) {
+    return get(f, { cache: 'reload' }).then(function (r) {
+      var keep = /\.html$|^charpaint\.js$/.test(f) ? r.clone().text().then(function (t) { texts.push(t); }) : Promise.resolve();
+      return Promise.all([keep, cache.put(f, r)]);
+    }).then(step);
+  }).then(function () {
+    return pool(SAMPLES, 6, function (f) {          // 샘플은 바뀌지 않으므로 이미 있으면 다시 받지 않는다
+      return cache.match(f, MATCH).then(function (hit) {
+        return hit || get(f).then(function (r) { return cache.put(f, r); });
       }).then(step);
-    }).then(function () {
-      return pool(SAMPLES, 6, function (f) {          // 샘플은 바뀌지 않으므로 이미 있으면 다시 받지 않는다
-        return cache.match(f, MATCH).then(function (hit) {
-          return hit || get(f).then(function (r) { return cache.put(f, r); });
-        }).then(step);
-      });
-    }).then(function () {
-      return cacheFonts(cache, texts);
     });
-  }).then(function () { return self.skipWaiting(); }));
+  }).then(function () {
+    return cacheFonts(cache, texts);
+  }).then(function () {
+    return cache.put(READY, new Response('1'));
+  });
+}
+function isDone(cache) {
+  return cache.match(READY).then(function (mark) {
+    if (mark) return true;                           // 표시가 생기기 전 버전에서 받아 둔 기기는 파일로 확인한다
+    return Promise.all(CORE.concat(SAMPLES).map(function (f) { return cache.match(f, MATCH); }))
+      .then(function (all) { return all.every(Boolean); });
+  });
+}
+var job = null;                                      // 진행 중인 받기 (겹쳐 돌지 않게)
+function run() {
+  if (!job) job = caches.open(CACHE).then(download).then(function () {
+    job = null; return tell({ type: 'offline-done' });
+  }, function () {
+    job = null; return tell({ type: 'offline-failed' });
+  });
+  return job;
+}
+
+/* 새 버전 설치: 이미 받아 둔 기기에서만 목록을 다시 맞춘다. 처음 온 기기는 버튼을 누를 때까지 받지 않는다. */
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(CACHE).then(isDone).then(function (done) {
+    return done ? run() : null;
+  }).catch(function () {}).then(function () { return self.skipWaiting(); }));
+});
+
+self.addEventListener('message', function (e) {
+  var type = (e.data || {}).type, src = e.source;
+  if (type === 'offline-download') e.waitUntil(run());
+  else if (type === 'offline-status') e.waitUntil(caches.open(CACHE).then(isDone).then(function (done) {
+    src.postMessage({ type: 'offline-status', done: done, busy: !!job });
+  }));
 });
 
 self.addEventListener('activate', function (e) {
